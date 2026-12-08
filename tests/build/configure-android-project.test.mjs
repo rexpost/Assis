@@ -13,7 +13,7 @@ async function fixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'forgeai-android-gradle-'));
   const app = path.join(root, 'app');
   await fs.mkdir(path.join(app, 'src', 'main'), { recursive: true });
-  await fs.writeFile(path.join(app, 'build.gradle.kts'), `plugins {\n    id("com.android.application")\n}\n\nandroid {\n    namespace = "org.example.old"\n    compileSdk = 35\n    ndkVersion = libs.versions.androidNdk.get()\n    defaultConfig {\n        applicationId = "org.example.old"\n        minSdk = libs.versions.minSdk.get()\n        targetSdk = libs.versions.targetSdk.get()\n    }\n    buildTypes {\n        getByName("release") { }\n    }\n}\n`);
+  await fs.writeFile(path.join(app, 'build.gradle.kts'), `plugins {\n    id("com.android.application")\n}\n\nandroid {\n    namespace = "org.example.old"\n    compileSdk = 35\n    ndkVersion = libs.versions.androidNdk.get()\n    defaultConfig {\n        applicationId = libs.versions.applicationId.get()\n        minSdk = libs.versions.minSdk.get()\n        targetSdk = libs.versions.targetSdk.get()\n    }\n    buildTypes {\n        getByName("release") { }\n    }\n}\n`);
   await fs.writeFile(path.join(app, 'src', 'main', 'AndroidManifest.xml'), '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application /></manifest>');
   return root;
 }

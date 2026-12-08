@@ -74,7 +74,7 @@ if (ndkVersion.test(gradle)) {
 
 // Keep the app ID stable even if a future template changes its default.
 const appId = 'com.forgeai.app';
-const applicationId = /^\s*applicationId\s*=\s*"[^"]+"/m;
+const applicationId = /^\s*applicationId\s*=.*$/m;
 if (applicationId.test(gradle)) {
   gradle = gradle.replace(applicationId, `        applicationId = "${appId}"`);
 } else {
