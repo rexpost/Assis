@@ -45,8 +45,8 @@ function replaceSdkBlock(source, key, value) {
 }
 
 function replaceOrInsertTopLevelSdk(source, key, value, blockStart) {
-  const expression = new RegExp(`(^\\s*${key}\\s*=\\s*)\\d+`, 'm');
-  if (expression.test(source)) return source.replace(expression, `$1${value}`);
+  const expression = new RegExp(`(^\\s*${key}\\s*=)\\s*.*$`, 'm');
+  if (expression.test(source)) return source.replace(expression, `$1 ${value}`);
   const start = source.indexOf(`${blockStart} {`);
   if (start < 0) throw new Error(`Could not find ${blockStart} block in ${gradleFile}`);
   const open = source.indexOf('{', start);
