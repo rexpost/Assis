@@ -7,20 +7,56 @@ const projectRoot = process.env.TAURI_ANDROID_PROJECT_PATH
 const gradleFile = path.join(projectRoot, 'app', 'build.gradle.kts');
 const manifestFile = path.join(projectRoot, 'app', 'src', 'main', 'AndroidManifest.xml');
 
+function findMatchingBrace(source, openIndex) {
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let index = openIndex; index < source.length; index += 1) {
+    const char = source[index];
+    const next = source[index + 1];
+    if (lineComment) { if (char === '\n') lineComment = false; continue; }
+    if (blockComment) { if (char === '*' && next === '/') { blockComment = false; index += 1; } continue; }
+    if (quote) {
+      if (escaped) { escaped = false; continue; }
+      if (char === '\\') { escaped = true; continue; }
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '/' && next === '/') { lineComment = true; index += 1; continue; }
+    if (char === '/' && next === '*') { blockComment = true; index += 1; continue; }
+    if (char === '"' || char === "'") { quote = char; continue; }
+    if (char === '{') depth += 1;
+    if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  throw new Error(`Unbalanced Gradle block in ${gradleFile}`);
+}
+
+function replaceSdkBlock(source, key, value) {
+  const match = new RegExp(`\\b${key}\\s*\\{`).exec(source);
+  if (!match) return null;
+  const open = source.indexOf('{', match.index);
+  const close = findMatchingBrace(source, open);
+  return `${source.slice(0, match.index)}${key} = ${value}${source.slice(close + 1)}`;
+}
+
 function replaceOrInsertTopLevelSdk(source, key, value, blockStart) {
   const expression = new RegExp(`(^\\s*${key}\\s*=\\s*)\\d+`, 'm');
   if (expression.test(source)) return source.replace(expression, `$1${value}`);
-  const start = source.indexOf(blockStart);
-  if (start < 0) throw new Error(`Could not find ${blockStart} in ${gradleFile}`);
+  const start = source.indexOf(`${blockStart} {`);
+  if (start < 0) throw new Error(`Could not find ${blockStart} block in ${gradleFile}`);
   const open = source.indexOf('{', start);
-  if (open < 0) throw new Error(`Malformed ${blockStart} in ${gradleFile}`);
   return `${source.slice(0, open + 1)}\n        ${key} = ${value}${source.slice(open + 1)}`;
 }
 
 let gradle = await fs.readFile(gradleFile, 'utf8');
-const compileSdkBlock = /compileSdk\s*\{[\s\S]*?^\s*\}/m;
-if (compileSdkBlock.test(gradle)) {
-  gradle = gradle.replace(compileSdkBlock, 'compileSdk = 37');
+const compileSdkReplacement = replaceSdkBlock(gradle, 'compileSdk', 37);
+if (compileSdkReplacement !== null) {
+  gradle = compileSdkReplacement;
 } else {
   gradle = replaceOrInsertTopLevelSdk(gradle, 'compileSdk', 37, 'android');
 }
@@ -65,9 +101,9 @@ if (signingEnabled) {
     gradle = `${gradle.slice(0, androidBrace)}${signingBlock}${gradle.slice(androidBrace)}`;
   }
   const releaseBlock = /getByName\("release"\)\s*\{/m;
-  if (releaseBlock.test(gradle)) {
+  if (!gradle.includes('signingConfig = signingConfigs.getByName("forgeAiRelease")') && releaseBlock.test(gradle)) {
     gradle = gradle.replace(releaseBlock, (match) => `${match}\n            signingConfig = signingConfigs.getByName("forgeAiRelease")`);
-  } else {
+  } else if (!gradle.includes('signingConfig = signingConfigs.getByName("forgeAiRelease")')) {
     const buildTypes = gradle.indexOf('buildTypes {');
     if (buildTypes < 0) throw new Error('Could not find buildTypes block to attach release signing configuration.');
     const open = gradle.indexOf('{', buildTypes);

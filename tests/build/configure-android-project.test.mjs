@@ -35,6 +35,29 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(manifest, /android\.permission\.INTERNET/);
 });
 
+
+test('Android CI preparation replaces nested compileSdk release DSL safely', async () => {
+  const root = await fixture();
+  const gradlePath = path.join(root, 'app', 'build.gradle.kts');
+  let gradle = await fs.readFile(gradlePath, 'utf8');
+  gradle = gradle.replace('compileSdk = 35', `compileSdk {
+        version = release(36) {
+            minorApiLevel = 1
+        }
+    }`);
+  await fs.writeFile(gradlePath, gradle);
+  const result = spawnSync(process.execPath, [script], {
+    cwd: repoRoot,
+    env: { ...process.env, TAURI_ANDROID_PROJECT_PATH: root, ANDROID_SIGNING_ENABLED: 'false' },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const updated = await fs.readFile(gradlePath, 'utf8');
+  assert.match(updated, /compileSdk = 37/);
+  assert.equal((updated.match(/compileSdk/g) ?? []).length, 1);
+  assert.equal((updated.match(/{/g) ?? []).length, (updated.match(/}/g) ?? []).length, 'Gradle braces remain balanced');
+});
+
 test('Android CI preparation adds separate release signing properties when configured', async () => {
   const root = await fixture();
   const keystore = path.join(root, 'upload-key.jks');

@@ -8,7 +8,9 @@
     "build:web": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "tauri:android:init": "tauri android init",
+    "tauri:android:build": "tauri android build"
   },
   "dependencies": {
     "@forge-ai/config": "*",
