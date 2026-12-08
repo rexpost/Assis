@@ -1,0 +1,147 @@
+# ForgeAI
+
+**A local-first, open-source AI coding workspace.** Bring your own provider, model and API key. Chat first; safely review real workspace changes before any agent tool is enabled.
+
+[MIT License](./LICENSE) · TypeScript · Tauri 2 · React
+
+> **Status:** Phase 1 implementation in progress. This repository currently provides the chat foundation and provider integrations. Real workspace tools, permissions and remote execution are intentionally not enabled yet.
+
+## What is included now
+
+- Cross-platform desktop shell built with Tauri 2, React and TypeScript.
+- Shared TypeScript domain and provider packages.
+- OpenAI-compatible Chat Completions, Anthropic Messages, Gemini streaming and Ollama-compatible endpoints.
+- SSE streaming, cancellation, timeout handling and normalized token usage.
+- Provider profiles, custom headers, model discovery and connection tests.
+- OS credential storage for API keys in native desktop builds; volatile-only secrets in browser preview.
+- Multiple chat sessions, search, rename, pin, delete and Markdown/JSON export.
+- English and Persian locale resources, runtime language switching and an RTL foundation.
+- Simulated permission/diff demo that never changes real files.
+- One-shot CLI command using `APP_API_KEY`, `APP_BASE_URL`, `APP_MODEL` and `APP_PROVIDER`.
+
+## Screenshots
+
+The Phase 1 interface is still being validated across desktop and phone-sized layouts. Product screenshots will be added to `docs/screenshots/` after native builds are available; the onboarding demo can be used to explore the simulated agent flow in the meantime.
+
+## Quick start
+
+### Requirements
+
+- Node.js 22+
+- npm 10+
+- For native desktop builds: Rust stable and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/)
+
+### Install and run
+
+```bash
+npm install
+npm run dev
+```
+
+This launches the Tauri desktop development app. To work on the React UI in a browser without compiling Rust:
+
+```bash
+npm run dev:web -w @forge-ai/desktop
+```
+
+Browser preview is not a secure production environment: API keys are held in memory only. Use the native desktop app to store credentials in the operating system credential service.
+
+### Build
+
+```bash
+npm run check
+npm run build:desktop
+```
+
+`npm run build` builds the frontend. `npm run build:desktop` invokes the Tauri bundler for the current host platform. Cross-platform release packaging is performed by CI on each target operating system.
+
+## Configure a provider
+
+Open **Settings → Add provider**, choose a preset, enter your API key, then use **Fetch models** or **Test connection**. Provider keys are not written into the ordinary settings file or chat exports.
+
+| Preset | Protocol | Default endpoint |
+|---|---|---|
+| OpenAI | OpenAI-compatible Chat Completions | `https://api.openai.com/v1` |
+| OpenRouter | OpenAI-compatible Chat Completions | `https://openrouter.ai/api/v1` |
+| Anthropic | Messages API | `https://api.anthropic.com` |
+| Google Gemini | Gemini generate-content streaming | `https://generativelanguage.googleapis.com` |
+| Ollama | OpenAI-compatible endpoint | `http://localhost:11434/v1` |
+| Custom | OpenAI-compatible Chat Completions | User supplied |
+
+Provider requests are sent directly from the desktop webview in Phase 1. Some self-hosted endpoints may need CORS configuration. Custom headers are for non-secret metadata only; authentication secrets belong in the API key field. Plain HTTP endpoints are warned about in the settings UI. Do not expose a provider endpoint or API key on an untrusted network.
+
+### CLI
+
+Set environment variables and pass a one-shot prompt:
+
+```bash
+export APP_PROVIDER=openai-compatible
+export APP_BASE_URL=https://api.openai.com/v1
+export APP_MODEL=gpt-4.1-mini
+export APP_API_KEY=your-key
+npm run app -- "Summarize this repository"
+```
+
+You can also put non-secret defaults in `forge-ai.config.json` in the current directory, or set `APP_CONFIG_FILE` to its path (the desktop app reads this file at startup too):
+
+```json
+{
+  "provider": "openai-compatible",
+  "baseUrl": "https://api.openai.com/v1",
+  "model": "gpt-4.1-mini",
+  "temperature": 0.3,
+  "maxTokens": 4096,
+  "timeoutMs": 120000,
+  "customHeaders": {}
+}
+```
+
+Do not put API keys in this file. `APP_API_KEY` takes precedence and is read from the process environment; the desktop app imports it directly into the OS credential store without returning the secret to the webview. Optional environment overrides include `APP_TEMPERATURE`, `APP_MAX_TOKENS` and `APP_TIMEOUT_MS`. The desktop app and CLI also accept `APP_CONFIG_FILE` to select the non-secret JSON config file.
+
+## Run modes and roadmap
+
+| Mode | Phase 1 | Planned capability |
+|---|---|---|
+| Chat-only | Available | No workspace tools |
+| Local | Disabled | Device-local tools behind the permission engine (Phase 2); Android SAF/Termux bridge later |
+| Remote | Disabled | Token-paired WebSocket client/server (Phase 3) |
+
+See [ROADMAP](./docs/ROADMAP.md) for phase details, the [Phase 1 report](./docs/PHASE1_REPORT.md) for verification status, and [DECISIONS](./docs/DECISIONS.md) for the architecture rationale, including the Android Tauri 2 decision.
+
+## Architecture
+
+- `packages/core`: framework-independent session and domain types.
+- `packages/providers`: provider protocols, SSE decoding and normalized streaming.
+- `packages/config`: provider presets, validation and environment config helpers.
+- `packages/storage`: non-secret settings/session persistence and secret-store interface.
+- `packages/protocol`: versioned future remote-client messages.
+- `packages/i18n`: locale JSON resources.
+- `apps/desktop`: React/Tauri desktop application.
+- `apps/cli`: one-shot CLI.
+
+Read [ARCHITECTURE](./docs/ARCHITECTURE.md), [SECURITY](./docs/SECURITY.md), [provider setup](./docs/PROVIDERS.md), [remote-mode design](./docs/REMOTE_MODE.md) and the [FAQ](./docs/FAQ.md) before extending the product.
+
+## Security model
+
+The project is designed around explicit user authority. Phase 1 has no real file or command tools. Phase 2 must ship canonical workspace containment, symlink checks, approval-gated diffs, command restrictions, snapshots and audit events before any write/command capability is enabled. Files and web content will be treated as untrusted input. Remote mode will require authenticated pairing and server-side authorization.
+
+Read the full [security model](./docs/SECURITY.md). Report vulnerabilities privately to the maintainers rather than opening a public issue with an exploit.
+
+## Quality checks
+
+```bash
+npm run i18n:check
+npm run typecheck
+npm test
+npm run build
+```
+
+CI runs the locale check, TypeScript checks, unit tests and frontend build. Native Tauri builds require the platform toolchains and are run on matching OS runners.
+
+## Internationalization
+
+English (`en`) and Persian (`fa`) are the Phase 1 locales. Persian enables RTL layout and uses Vazirmatn. Code blocks, commands, URLs and diffs remain LTR. See [CONTRIBUTING](./CONTRIBUTING.md) for the translation workflow and required checks. The remaining requested launch languages are scheduled for Phase 4.
+
+## Contributing
+
+Issues and pull requests are welcome. Keep the shared core framework-independent, add tests for provider and security behavior, and never persist secrets in ordinary app state. See [CONTRIBUTING](./CONTRIBUTING.md).

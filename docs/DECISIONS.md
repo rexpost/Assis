@@ -1,0 +1,59 @@
+# Architecture decisions
+
+This document records durable product and engineering decisions. Update it when a decision changes; do not silently rewrite history.
+
+## ADR-001 — Monorepo with a framework-independent TypeScript core
+
+**Status:** Accepted
+
+The agent domain, session model, provider contracts, configuration and storage interfaces live in workspace packages. The desktop React application is an adapter/presentation layer and must not be imported by the core. This makes the same conversation and provider logic reusable by Android, CLI and remote clients.
+
+## ADR-002 — Tauri 2 for desktop
+
+**Status:** Accepted
+
+Tauri 2 provides native Windows, Linux and macOS packaging while keeping the interface in React/TypeScript. Rust is deliberately limited to privileged platform capabilities such as filesystem/process adapters and OS credential storage. Model requests are made by provider adapters in the webview in Phase 1; provider CORS behavior is therefore provider-dependent and documented as a limitation.
+
+## ADR-003 — Tauri 2 mobile for the first Android client
+
+**Status:** Accepted for planning; implementation begins in Phase 3.
+
+Choose Tauri 2 mobile rather than a separate Kotlin/Compose UI initially. The required product differentiator is a shared TypeScript agent experience, provider stack, localization system and session model. A second UI implementation would duplicate the majority of Phase 1 and make feature parity harder to maintain. Native Android code will still be used where the platform requires it: Storage Access Framework (SAF) folder grants, Android Keystore integration, notification channels, app lock and explicit Termux integration.
+
+This decision does **not** imply unrestricted filesystem access. Android local mode will operate only on SAF-granted document trees or an explicitly configured execution bridge. No shell will be executed from the app's private data directory. If Tauri mobile proves unable to meet the accessibility, lifecycle or F-Droid requirements in Phase 3, revisit this ADR with a measured prototype before considering Kotlin/Compose.
+
+## ADR-004 — API keys are not part of ordinary settings persistence
+
+**Status:** Accepted
+
+Provider profiles stored in localStorage contain a secret reference only. The desktop key is stored using the OS credential service through the Rust `keyring` crate. In browser preview, secrets are memory-only and the UI warns about that limitation. Logs and exports must never include API keys. Android will use Android Keystore-backed encryption in Phase 3/4.
+
+## ADR-005 — Direct provider requests in Phase 1
+
+**Status:** Accepted with known limitation
+
+Phase 1 sends HTTP requests from the desktop webview so the Rust side remains small and privileged code stays narrow. Some custom provider endpoints may reject webview CORS requests. A future optional local broker can be added if real-world provider testing demonstrates a need; it must not become a mandatory cloud dependency.
+
+## ADR-006 — Chat-only is the only executable mode in Phase 1
+
+**Status:** Accepted
+
+The UI models `chat-only`, `local` and `remote` per session. Local and remote modes are shown as planned but are disabled until their tool sandbox and pairing protocols are implemented. The provider layer never executes model-suggested commands. This avoids implying that an agent can access a workspace before the permission engine exists.
+
+## ADR-007 — Permission model precedes tool execution
+
+**Status:** Accepted
+
+Phase 2 must ship the path sandbox, permission engine, diff review and checkpoint model before enabling write or command tools. Tool output and project files are untrusted data and cannot modify permission state. Auto-all must require a distinct explicit opt-in and a persistent warning.
+
+## ADR-008 — Localization uses i18next JSON resources
+
+**Status:** Accepted
+
+All UI copy is keyed through i18next. Persian and English are the initial complete locales. The key-check script compares every shipped locale to English and fails on missing or extra keys. RTL is applied at the document root; code, file paths, commands and diffs explicitly remain LTR.
+
+## ADR-009 — No telemetry by default
+
+**Status:** Accepted
+
+ForgeAI does not include analytics, crash-reporting SDKs, advertising or a hosted account requirement. Any future opt-in diagnostics must be separately documented, disabled by default and scrub secrets and workspace contents.

@@ -1,0 +1,13 @@
+{
+  "name": "@forge-ai/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@forge-ai/core": "*",
+    "zod": "^3.24.1"
+  }
+}

@@ -1,0 +1,67 @@
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
+import type { ProviderKind } from '@forge-ai/core';
+import { Sidebar } from '../features/sessions/Sidebar';
+import { ChatView } from '../features/chat/ChatView';
+import { SettingsDialog } from '../features/settings/SettingsDialog';
+import { OnboardingDialog } from './OnboardingDialog';
+import { useAppStore } from '../store';
+import { loadNativeConfig } from '../services';
+
+export function App() {
+  const { i18n, t } = useTranslation();
+  const settings = useAppStore((state) => state.settings);
+  const settingsOpen = useAppStore((state) => state.settingsOpen);
+  const onboardingOpen = useAppStore((state) => state.onboardingOpen);
+  const sidebarOpen = useAppStore((state) => state.sidebarOpen);
+  const setSidebarOpen = useAppStore((state) => state.setSidebarOpen);
+  const nativeConfigLoaded = useRef(false);
+
+  useEffect(() => {
+    void i18n.changeLanguage(settings.language);
+    document.documentElement.lang = settings.language;
+    document.documentElement.dir = settings.language === 'fa' ? 'rtl' : 'ltr';
+    document.title = t('appName');
+  }, [i18n, settings.language, t]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+  }, [settings.theme]);
+
+  useEffect(() => {
+    if (nativeConfigLoaded.current) return;
+    nativeConfigLoaded.current = true;
+    void loadNativeConfig().then((config) => {
+      if (!config) return;
+      const supported: ProviderKind[] = ['openai-compatible', 'anthropic', 'gemini', 'ollama'];
+      const kind = supported.includes(config.provider as ProviderKind) ? config.provider as ProviderKind : 'openai-compatible';
+      const presetId = kind === 'openai-compatible' ? 'openai' : kind;
+      const preset = providerPresets.find((item) => item.id === presetId)!;
+      const existingEnvironmentProfile = useAppStore.getState().settings.profiles.find((item) => item.id === 'environment-default');
+      const secretRef = config.apiKeyAvailable ? 'env:default' : existingEnvironmentProfile?.secretRef !== 'env:default' ? existingEnvironmentProfile?.secretRef : undefined;
+      const profile = {
+        ...createProfile(presetId), id: 'environment-default', name: t('environmentProfile'), kind,
+        baseUrl: config.baseUrl ?? preset.baseUrl, model: config.model ?? preset.model,
+        temperature: config.temperature ?? 0.7, maxTokens: config.maxTokens ?? 4096,
+        timeoutMs: config.timeoutMs ?? 120000, customHeaders: config.customHeaders,
+        secretRef,
+      };
+      try {
+        const store = useAppStore.getState();
+        store.upsertProfile(validateProfile(profile));
+        store.setActiveProfile(profile.id);
+      } catch { /* Invalid native config is ignored; settings remain editable in the UI. */ }
+    });
+  }, [t]);
+
+  return (
+    <div className="app-shell">
+      <Sidebar />
+      {sidebarOpen && <button className="mobile-sidebar-scrim" aria-label={t('close')} onClick={() => setSidebarOpen(false)} />}
+      <ChatView />
+      {settingsOpen && <SettingsDialog />}
+      {onboardingOpen && <OnboardingDialog />}
+    </div>
+  );
+}

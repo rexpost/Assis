@@ -1,0 +1,113 @@
+import { useCallback } from 'react';
+import { getProvider } from '@forge-ai/providers';
+import { ProviderError, type ChatMessage, type ProviderErrorCode } from '@forge-ai/core';
+import { secretStore } from '../services';
+import { useAppStore } from '../store';
+
+const controllers = new Map<string, AbortController>();
+
+function makeMessage(role: ChatMessage['role'], content: string): ChatMessage {
+  return { id: crypto.randomUUID(), role, content, createdAt: Date.now(), status: role === 'assistant' ? 'streaming' : 'complete' };
+}
+
+export function useChat() {
+  const send = useCallback(async (content: string, existingUserMessage = false) => {
+    const state = useAppStore.getState();
+    const session = state.sessions.find((item) => item.id === state.activeSessionId);
+    if (!session || controllers.has(session.id) || !content.trim()) return;
+    const profile = state.settings.profiles.find((item) => item.id === session.profileId)
+      ?? state.settings.profiles.find((item) => item.id === state.settings.activeProfileId);
+    if (!profile) return;
+
+    const normalized = content.trim();
+    if (!existingUserMessage) {
+      const userMessage = makeMessage('user', normalized);
+      state.appendMessage(session.id, userMessage);
+      if (session.messages.length === 0) {
+        state.updateSession(session.id, (current) => ({
+          ...current,
+          title: normalized.length > 48 ? `${normalized.slice(0, 45).trimEnd()}…` : normalized,
+        }));
+      }
+    }
+
+    const currentSession = useAppStore.getState().sessions.find((item) => item.id === session.id)!;
+    const assistantMessage = makeMessage('assistant', '');
+    useAppStore.getState().appendMessage(session.id, assistantMessage);
+    const controller = new AbortController();
+    controllers.set(session.id, controller);
+
+    try {
+      const apiKey = profile.secretRef ? await secretStore.get(profile.secretRef) : null;
+      const language = useAppStore.getState().settings.language;
+      const replyLanguage = useAppStore.getState().settings.replyInUiLanguage
+        ? `Respond in ${language === 'fa' ? 'Persian' : 'English'} unless the user explicitly requests another language.`
+        : '';
+      const provider = getProvider(profile.kind);
+      const messages = currentSession.messages
+        .filter((message) => message.role !== 'system' && message.status !== 'error')
+        .map(({ role, content: messageContent }) => ({ role, content: messageContent }));
+      let usage: ChatMessage['usage'] = undefined;
+      for await (const chunk of provider.streamChat({
+        profile,
+        apiKey: apiKey ?? undefined,
+        messages,
+        signal: controller.signal,
+        systemPrompt: [
+          'You are ForgeAI, a helpful software engineering assistant.',
+          'Do not claim to have inspected, edited, or executed files unless a tool result confirms it.',
+          replyLanguage,
+        ].filter(Boolean).join(' '),
+      })) {
+        if (chunk.type === 'text' && chunk.text) {
+          useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
+            ...message, content: message.content + chunk.text, status: 'streaming',
+          }));
+        }
+        if (chunk.type === 'usage' && chunk.usage) {
+          usage = { ...usage, ...chunk.usage };
+          if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
+            usage.totalTokens = usage.totalTokens ?? usage.inputTokens + usage.outputTokens;
+          }
+          useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, usage }));
+        }
+        if (chunk.type === 'done') {
+          useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
+            ...message, status: 'complete', usage,
+          }));
+        }
+      }
+      const finalMessage = useAppStore.getState().sessions.find((item) => item.id === session.id)?.messages
+        .find((message) => message.id === assistantMessage.id);
+      if (finalMessage?.status === 'streaming') {
+        useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete', usage }));
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete' }));
+      } else {
+        const code: ProviderErrorCode = error instanceof ProviderError ? error.code : 'network';
+        useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
+          ...message, status: 'error', errorCode: code,
+        }));
+      }
+    } finally {
+      controllers.delete(session.id);
+    }
+  }, []);
+
+  const stop = useCallback(() => {
+    const sessionId = useAppStore.getState().activeSessionId;
+    controllers.get(sessionId)?.abort();
+  }, []);
+
+  const retry = useCallback(() => {
+    const state = useAppStore.getState();
+    const session = state.sessions.find((item) => item.id === state.activeSessionId);
+    if (!session) return;
+    const lastUser = [...session.messages].reverse().find((message) => message.role === 'user');
+    if (lastUser) void send(lastUser.content, true);
+  }, [send]);
+
+  return { send, stop, retry };
+}
