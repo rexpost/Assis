@@ -58,6 +58,10 @@ No real file-write, shell, Git-mutation or agent execution capability is enabled
 - The audit append operation does not currently coordinate concurrent writers across processes.
 - Permission rules are evaluated from in-memory state; durable workspace-scoped persistence and a user-facing “Always allow this” workflow are not included.
 
+## Manual verification instructions
+
+See [`docs/DELIVERY-TESTS.md`](./DELIVERY-TESTS.md) for exact commands and manual checks for the delivered policy kernel, plus the commands required to retry the blocked Phase 1 checks.
+
 ## Release decision
 
 **Do not release Phase 2 as a real coding agent yet.** This archive is a useful security-policy starting point, not a completed desktop coding agent. Complete the missing native boundary, tools, agent loop, UI and full test matrix before enabling any workspace mutation or command execution.
