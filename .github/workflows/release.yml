@@ -120,7 +120,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
       - name: Set up Android SDK 37 and NDK
         uses: android-actions/setup-android@v4.0.4

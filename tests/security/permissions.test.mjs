@@ -15,7 +15,9 @@ async function tempDir() {
 test('rejects parent traversal, foreign absolute paths, UNC and Windows reserved names', async () => {
   const root = await tempDir();
   await assert.rejects(resolveWorkspacePath(root, '../outside'), { code: 'PATH_TRAVERSAL' });
-  await assert.rejects(resolveWorkspacePath(root, 'C:\\Windows\\system.ini'), { code: 'FOREIGN_ABSOLUTE_PATH' });
+  await assert.rejects(resolveWorkspacePath(root, 'C:\\Windows\\system.ini'), {
+    code: process.platform === 'win32' ? 'OUTSIDE_WORKSPACE' : 'FOREIGN_ABSOLUTE_PATH',
+  });
   await assert.rejects(resolveWorkspacePath(root, '\\\\server\\share\\secret'), { code: 'UNC_PATH' });
   await assert.rejects(resolveWorkspacePath(root, 'folder/CON.txt'), { code: 'WINDOWS_RESERVED_NAME' });
   await assert.rejects(resolveWorkspacePath(root, 'file.txt:secret'), { code: 'ALTERNATE_DATA_STREAM' });
@@ -24,7 +26,8 @@ test('rejects parent traversal, foreign absolute paths, UNC and Windows reserved
 test('allows an in-root path and rejects absolute paths outside the workspace', async () => {
   const root = await tempDir();
   await fs.writeFile(path.join(root, 'ok.txt'), 'ok');
-  assert.equal(await resolveWorkspacePath(root, 'ok.txt', { mustExist: true }), path.join(root, 'ok.txt'));
+  const canonicalRoot = await fs.realpath(root);
+  assert.equal(await resolveWorkspacePath(root, 'ok.txt', { mustExist: true }), path.join(canonicalRoot, 'ok.txt'));
   await assert.rejects(resolveWorkspacePath(root, path.join(root, '..', 'outside.txt')), { code: 'OUTSIDE_WORKSPACE' });
 });
 
@@ -33,6 +36,7 @@ test('rejects symlink escape and allows in-root symlink', async (t) => {
   const outside = await tempDir();
   await fs.writeFile(path.join(outside, 'secret.txt'), 'secret');
   await fs.writeFile(path.join(root, 'inside.txt'), 'inside');
+  const canonicalRoot = await fs.realpath(root);
   try {
     await fs.symlink(outside, path.join(root, 'escape'), 'dir');
     await fs.symlink(path.join(root, 'inside.txt'), path.join(root, 'safe-link'));
@@ -41,13 +45,14 @@ test('rejects symlink escape and allows in-root symlink', async (t) => {
     throw error;
   }
   await assert.rejects(resolveWorkspacePath(root, 'escape/secret.txt'), { code: 'SYMLINK_ESCAPE' });
-  assert.equal(await resolveWorkspacePath(root, 'safe-link', { mustExist: true }), path.join(root, 'inside.txt'));
+  assert.equal(await resolveWorkspacePath(root, 'safe-link', { mustExist: true }), path.join(canonicalRoot, 'inside.txt'));
 });
 
 test('case-insensitive resolution detects case collisions and resolves actual spelling', async () => {
   const root = await tempDir();
   await fs.mkdir(path.join(root, 'Project'));
-  assert.equal(await resolveWorkspacePath(root, 'project/file.ts', { caseInsensitive: true }), path.join(root, 'Project', 'file.ts'));
+  const canonicalRoot = await fs.realpath(root);
+  assert.equal(await resolveWorkspacePath(root, 'project/file.ts', { caseInsensitive: true }), path.join(canonicalRoot, 'Project', 'file.ts'));
   await fs.mkdir(path.join(root, 'PROJECT'));
   await assert.rejects(resolveWorkspacePath(root, 'project/x', { caseInsensitive: true }), { code: 'CASE_COLLISION' });
 });
