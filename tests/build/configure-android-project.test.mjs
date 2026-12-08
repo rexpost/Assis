@@ -18,8 +18,9 @@ async function fixture() {
   return root;
 }
 
-test('Android CI preparation sets stable app id, SDK levels and INTERNET permission', async () => {
+test('Android CI preparation sets stable app id, SDK levels and INTERNET permission', async (t) => {
   const root = await fixture();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
   const result = spawnSync(process.execPath, [script], {
     cwd: repoRoot,
     env: { ...process.env, TAURI_ANDROID_PROJECT_PATH: root, ANDROID_SIGNING_ENABLED: 'false' },
@@ -37,8 +38,9 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
 });
 
 
-test('Android CI preparation replaces nested compileSdk release DSL safely', async () => {
+test('Android CI preparation replaces nested compileSdk release DSL safely', async (t) => {
   const root = await fixture();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
   const gradlePath = path.join(root, 'app', 'build.gradle.kts');
   let gradle = await fs.readFile(gradlePath, 'utf8');
   gradle = gradle.replace('compileSdk = 35', `compileSdk {
@@ -59,8 +61,9 @@ test('Android CI preparation replaces nested compileSdk release DSL safely', asy
   assert.equal((updated.match(/{/g) ?? []).length, (updated.match(/}/g) ?? []).length, 'Gradle braces remain balanced');
 });
 
-test('Android CI preparation adds separate release signing properties when configured', async () => {
+test('Android CI preparation adds separate release signing properties when configured', async (t) => {
   const root = await fixture();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
   const keystore = path.join(root, 'upload-key.jks');
   await fs.writeFile(keystore, 'fixture-only-not-a-real-keystore');
   const result = spawnSync(process.execPath, [script], {
