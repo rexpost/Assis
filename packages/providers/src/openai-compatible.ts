@@ -1,6 +1,6 @@
 import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo, type ProviderKind } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
-import { assertOk, endpoint, mapFetchError, readSse, requestHeaders, timeoutSignal } from './http';
+import { providerFetch, assertOk, endpoint, mapFetchError, readSse, requestHeaders, timeoutSignal } from './http';
 
 export class OpenAICompatibleProvider implements ProviderAdapter {
   readonly kind: ProviderKind = 'openai-compatible';
@@ -8,7 +8,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
   async *streamChat(request: ChatRequest): AsyncGenerator<ChatDelta> {
     const timed = timeoutSignal(request.signal, request.profile.timeoutMs);
     try {
-      const response = await fetch(endpoint(request.profile.baseUrl, '/chat/completions'), {
+      const response = await providerFetch(endpoint(request.profile.baseUrl, '/chat/completions'), {
         method: 'POST', headers: requestHeaders(request.profile, request.apiKey),
         body: JSON.stringify({
           model: request.profile.model,
@@ -52,7 +52,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
   async listModels(profile: ChatRequest['profile'], apiKey?: string, signal?: AbortSignal): Promise<ModelInfo[]> {
     const timed = timeoutSignal(signal, profile.timeoutMs);
     try {
-      const response = await fetch(endpoint(profile.baseUrl, '/models'), {
+      const response = await providerFetch(endpoint(profile.baseUrl, '/models'), {
         headers: requestHeaders(profile, apiKey), signal: timed.signal,
       });
       await assertOk(response);

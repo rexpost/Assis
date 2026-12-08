@@ -33,6 +33,7 @@ export interface ChatMessage {
   usage?: TokenUsage;
   status?: 'streaming' | 'complete' | 'error';
   errorCode?: ProviderErrorCode;
+  errorMessage?: string;
 }
 
 export interface ChatRequest {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { endpoint, getProvider, readSse } from '@forge-ai/providers';
+import { endpoint, getProvider, readSse, safeProviderErrorDetail } from '@forge-ai/providers';
 import type { ChatDelta, ProviderProfile } from '@forge-ai/core';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -33,6 +33,15 @@ describe('provider HTTP helpers', () => {
     const values: string[] = [];
     for await (const value of readSse(sseResponse(['data: first\n\n', 'data: second\r\n\r\n']))) values.push(value);
     expect(values).toEqual(['first', 'second']);
+  });
+});
+
+describe('provider error diagnostics', () => {
+  it('redacts credentials before exposing a network diagnostic', () => {
+    const detail = safeProviderErrorDetail(new Error('Request failed?api_key=super-secret Bearer token-secret'));
+    expect(detail).not.toContain('super-secret');
+    expect(detail).not.toContain('token-secret');
+    expect(detail).toContain('[redacted]');
   });
 });
 

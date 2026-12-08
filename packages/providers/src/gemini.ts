@@ -1,6 +1,6 @@
 import type { ChatDelta, ChatRequest, ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
-import { assertOk, mapFetchError, readSse, timeoutSignal } from './http';
+import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class GeminiProvider implements ProviderAdapter {
   readonly kind = 'gemini' as const;
@@ -20,7 +20,7 @@ export class GeminiProvider implements ProviderAdapter {
         parts: [{ text: message.content }],
       }));
       const system = request.systemPrompt ?? request.messages.find((message) => message.role === 'system')?.content;
-      const response = await fetch(url, {
+      const response = await providerFetch(url, {
         method: 'POST', headers,
         body: JSON.stringify({
           contents,
@@ -55,7 +55,7 @@ export class GeminiProvider implements ProviderAdapter {
       for (const [key, value] of Object.entries(profile.customHeaders)) {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
-      const response = await fetch(url, { headers, signal: timed.signal });
+      const response = await providerFetch(url, { headers, signal: timed.signal });
       await assertOk(response);
       const data = await response.json() as { models?: Array<{ name: string; displayName?: string; inputTokenLimit?: number }> };
       return (data.models ?? []).map((model) => ({
