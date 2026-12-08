@@ -30,10 +30,14 @@ function validatePathText(input) {
   if (/^[a-zA-Z]:[\\/]/.test(input) && process.platform !== 'win32') {
     throw new SecurityError('FOREIGN_ABSOLUTE_PATH', 'Windows absolute paths are not accepted on this platform.');
   }
+  const isWindowsAbsolute = /^[a-zA-Z]:[\\/]/.test(input);
   const normalizedSeparators = input.replaceAll('\\', '/');
   const segments = normalizedSeparators.split('/');
-  for (const segment of segments) {
+  for (const [index, segment] of segments.entries()) {
     if (!segment || segment === '.') continue;
+    // The colon in a Windows drive root (for example, C:/) is not an NTFS
+    // alternate data stream. Colons in every other component remain blocked.
+    if (isWindowsAbsolute && index === 0 && /^[a-zA-Z]:$/.test(segment)) continue;
     if (segment === '..') throw new SecurityError('PATH_TRAVERSAL', 'Parent traversal is not allowed.');
     if (segment.includes(':')) throw new SecurityError('ALTERNATE_DATA_STREAM', 'Alternate data stream syntax is not allowed.');
     if (/[. ]$/.test(segment)) throw new SecurityError('AMBIGUOUS_PATH', 'Path components ending in dots or spaces are not allowed.');
