@@ -272,6 +272,9 @@ input, textarea, select { color: var(--text); }
     padding: 0;
   }
   .chat-topbar {
+    height: calc(57px + env(safe-area-inset-top, 0px));
+    flex-basis: calc(57px + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
     padding-inline-start: calc(10px + env(safe-area-inset-left, 0px));
     padding-inline-end: calc(10px + env(safe-area-inset-right, 0px));
   }
@@ -293,9 +296,13 @@ input, textarea, select { color: var(--text); }
   .new-chat-button, .session-open, .settings-nav-button,
   .add-profile-button, .profile-nav-item, .suggestion-grid button,
   .onboarding-option, .onboarding-skip, .send-button,
-  .settings-actions button, .secret-input button {
+  .settings-actions button, .secret-input button,
+  .topbar-select-wrap select, .settings-nav select,
+  .sidebar-search, .sidebar-search button, .rename-row button {
     min-height: 44px;
   }
+  .sidebar-search button, .rename-row button { min-width: 44px; }
+  .topbar-select-wrap { min-height: 44px; }
   .session-actions button {
     width: 44px;
     min-width: 44px;

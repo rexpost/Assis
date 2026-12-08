@@ -45,7 +45,7 @@ const loadedSettingsRaw = loadSettings(fallbackSettings);
 const loadedSettings = loadedSettingsRaw.profiles.length ? loadedSettingsRaw : { ...loadedSettingsRaw, profiles: [initialProfile], activeProfileId: initialProfile.id };
 const loadedSessionsRaw = loadSessions<Session>();
 const loadedSessions = capabilities.isAndroid
-  ? loadedSessionsRaw.map((session) => ({ ...session, mode: 'chat-only' as const }))
+  ? loadedSessionsRaw.map((session) => ({ ...session, mode: capabilities.runMode }))
   : loadedSessionsRaw;
 const firstSession = loadedSessions[0] ?? createSession(loadedSettings.profiles[0] ?? initialProfile);
 const initialSessions = loadedSessions.length ? loadedSessions : [firstSession];
@@ -101,7 +101,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   createNewSession(mode = 'chat-only') {
     const state = get();
     const profile = state.settings.profiles.find((item) => item.id === state.settings.activeProfileId) ?? state.settings.profiles[0]!;
-    const session = createSession(profile, capabilities.isAndroid ? 'chat-only' : mode);
+    const session = createSession(profile, capabilities.isAndroid ? capabilities.runMode : mode);
     const sessions = [session, ...state.sessions];
     saveSessions(sessions);
     set({ sessions, activeSessionId: session.id, demoActive: false });
@@ -117,7 +117,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const sessions = get().sessions.map((session) => {
       if (session.id !== sessionId) return session;
       const updated = updater(session);
-      return capabilities.isAndroid ? { ...updated, mode: 'chat-only' as const } : updated;
+      return capabilities.isAndroid ? { ...updated, mode: capabilities.runMode } : updated;
     });
     saveSessions(sessions);
     set({ sessions });

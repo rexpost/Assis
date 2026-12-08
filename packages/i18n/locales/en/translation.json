@@ -177,7 +177,7 @@
   "presetGemini": "Google Gemini",
   "presetOllama": "Ollama",
   "presetCustom": "Custom",
-  "androidChatOnlyNotice": "Android is currently Chat-only. Workspace coding tools and the agent are not enabled on mobile yet.",
+  "androidChatOnlyNotice": "Android is currently Chat-only. Workspace coding tools and the agent are not enabled on mobile yet. API keys are not Android Keystore-backed in this build; they stay in memory and are cleared when the app process exits.",
   "androidApiKeyHint": "Android secret storage is not enabled in this build. API keys are kept in memory only.",
   "androidKeyStorageWarning": "Security notice: API keys on Android are stored only in volatile memory and are cleared when the app process exits. They are not encrypted with Android Keystore in this build. Avoid saving long-lived or sensitive keys here."
 }
