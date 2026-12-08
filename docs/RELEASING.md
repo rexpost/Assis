@@ -99,7 +99,7 @@ The Android Gradle project is generated in CI using `tauri android init`; `src-t
 - Application ID: `com.forgeai.app`
 - `minSdk`: 24
 - `compileSdk` and `targetSdk`: 37 (Android 17)
-- Android Build Tools: `36.0.0`.
+- Android Build Tools installed by the runner: `36.0.0`.
 - Android `versionCode` is derived from the app's semantic version by Tauri; increment the tag/version for each Play Store update.
 - NDK `30.0.16248370` for 16 KB-aligned native libraries.
 - `android.permission.INTERNET` for HTTPS provider API calls
