@@ -6,6 +6,25 @@
 
 > **Status:** Phase 1 verification is incomplete. A partial Phase 2 security-policy kernel is included, but no real workspace write, shell, Git-mutation or agent execution capability is enabled. See `docs/PHASE1-VERIFICATION.md` and `docs/PHASE2-REPORT.md`.
 
+## Install
+
+1. Open this repository's **Releases** page and download the latest Windows `.exe` installer or Android `.apk`.
+2. On Windows, run the `.exe` and follow the installer. On Android, allow **Install unknown apps** for the browser or file manager you used, then open the downloaded `.apk` and confirm installation.
+
+GitHub Actions builds these installers. End users do not need Rust, Visual Studio, Gradle or Android Studio to install ForgeAI.
+
+If Android release-signing secrets are not configured, Releases contain an installable **debug-signed APK** (clearly named `debug-signed`). A Play Store `.aab` is produced only when all Android signing secrets are configured.
+
+### نصب (فارسی)
+
+۱. وارد صفحه **Releases** همین مخزن شوید و فایل نصب ویندوز با پسوند `.exe` یا فایل اندروید با پسوند `.apk` را دریافت کنید.
+
+۲. در ویندوز فایل `.exe` را اجرا و مراحل نصب را دنبال کنید. در اندروید، برای مرورگر یا فایل‌منیجری که فایل را دریافت کرده‌اید مجوز **Install unknown apps / نصب برنامه‌های ناشناس** را فعال کنید؛ سپس فایل `.apk` را باز کرده و نصب را تأیید کنید.
+
+فایل‌های نصب توسط GitHub Actions ساخته می‌شوند؛ برای نصب ForgeAI نیازی به Rust، Visual Studio، Gradle یا Android Studio ندارید.
+
+اگر کلیدهای امضای اندروید در مخزن GitHub تنظیم نشده باشند، نسخه قابل نصب اندروید با نام مشخص `debug-signed.apk` منتشر می‌شود. فایل `.aab` مخصوص انتشار در Google Play فقط در صورت تنظیم همه کلیدهای امضا ساخته می‌شود.
+
 ## What is included now
 
 - Cross-platform desktop shell built with Tauri 2, React and TypeScript.
@@ -13,7 +32,7 @@
 - OpenAI-compatible Chat Completions, Anthropic Messages, Gemini streaming and Ollama-compatible endpoints.
 - SSE streaming, cancellation, timeout handling and normalized token usage.
 - Provider profiles, custom headers, model discovery and connection tests.
-- OS credential storage for API keys in native desktop builds; volatile-only secrets in browser preview.
+- OS credential storage for API keys in native desktop builds; volatile-only secrets in browser preview and Android mobile builds.
 - Multiple chat sessions, search, rename, pin, delete and Markdown/JSON export.
 - English and Persian locale resources, runtime language switching and an RTL foundation.
 - Simulated permission/diff demo that never changes real files.
@@ -124,7 +143,7 @@ Read [ARCHITECTURE](./docs/ARCHITECTURE.md), [SECURITY](./docs/SECURITY.md), [pr
 
 ## Security model
 
-The project is designed around explicit user authority. Phase 1 has no real file or command tools. Phase 2 must ship canonical workspace containment, symlink checks, approval-gated diffs, command restrictions, snapshots and audit events before any write/command capability is enabled. Files and web content will be treated as untrusted input. Remote mode will require authenticated pairing and server-side authorization.
+Android is currently chat-only. Workspace tools and the agent are not enabled on mobile. Android API keys are memory-only in this build; Android Keystore integration is not yet included. The project is designed around explicit user authority. Phase 1 has no real file or command tools. Phase 2 must ship canonical workspace containment, symlink checks, approval-gated diffs, command restrictions, snapshots and audit events before any write/command capability is enabled. Files and web content will be treated as untrusted input. Remote mode will require authenticated pairing and server-side authorization.
 
 Read the full [security model](./docs/SECURITY.md), [Phase 1 verification](./docs/PHASE1-VERIFICATION.md) and [Phase 2 delivery report](./docs/PHASE2-REPORT.md). The current policy kernel is not an OS sandbox and does not make Phase 2 release-ready. Report vulnerabilities privately to the maintainers rather than opening a public issue with an exploit.
 
