@@ -1,5 +1,4 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 const localeRoot = new URL('../packages/i18n/locales/', import.meta.url);
 const dirs = await readdir(localeRoot, { withFileTypes: true });

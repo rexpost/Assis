@@ -274,7 +274,7 @@ export function inspectCommand(command) {
 }
 
 function redactString(value) {
-  return value.replace(SECRET_VALUE, (_match, bearer, key) => bearer ? `${bearer}[REDACTED]` : '[REDACTED]');
+  return value.replace(SECRET_VALUE, (_match, bearer) => bearer ? `${bearer}[REDACTED]` : '[REDACTED]');
 }
 
 export function redactAuditValue(value, key = '') {
