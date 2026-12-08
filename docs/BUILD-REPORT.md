@@ -59,7 +59,7 @@ The following have **not** been run here and must be treated as unverified until
 
 1. **Android is Chat-only.** Workspace tools, file access, shell execution, Git mutation and the coding-agent loop remain disabled. `workspaceToolsEnabled` is hard-coded false in the central capabilities module. The permissions package and its policy have not been weakened or connected to an executor.
 2. **Android Keystore is not implemented.** The current `keyring` dependency is configured for desktop OS backends, not Android. Android therefore uses a volatile in-memory secret store; keys are cleared when the app process exits. The settings UI shows a localized warning. Do not treat API keys as encrypted or persisted on Android.
-3. **Target SDK 37 (Android 17).** The CI preparation script sets `compileSdk = 37`, `targetSdk = 37`, `minSdk = 24` and Gradle `ndkVersion = 30.0.16248370`. The Android SDK setup step installs Build Tools `36.0.0` and NDK `30.0.16248370` (16 KB page-size aligned native output). Android 17 blocks local-network access by default for apps targeting API 37 unless the app requests the relevant local-network permission. This build intentionally does not request broad local-network access, so Ollama or other LAN-only endpoints may not work on Android. Public HTTPS provider APIs are the intended mobile path.
+3. **Target SDK 36 (Android 16).** The CI preparation script sets `compileSdk = 36`, `targetSdk = 36`, `minSdk = 24` and Gradle `ndkVersion = 30.0.16248370`. The Android SDK setup step installs platform `android-36`, Build Tools `36.0.0` and NDK `30.0.16248370` (the NDK r30 LTS release, with 16 KB page-size support). API 36 is the stable Android 16 SDK and meets Google Play's target API requirement effective August 31, 2026. This build intentionally does not request broad local-network access, so Ollama or other LAN-only endpoints may not work on Android. Public HTTPS provider APIs are the intended mobile path.
 4. **Signing behavior.** With all four Android signing secrets, the workflow produces a release APK and AAB signed with the configured upload key. If any are absent, it produces only a clearly named debug-signed APK. A debug-signed APK is installable for testing but is not a Play Store upload artifact.
 5. **Generated Android project.** The Gradle project is generated in CI and patched by a script that fails closed when expected Gradle blocks are not found. The script passed fixture tests, but the actual generated Tauri template remains unverified until CI runs.
 6. **Windows signing.** No Authenticode certificate is configured, so Windows installers are unsigned and may trigger SmartScreen unknown-publisher warnings.
@@ -70,10 +70,19 @@ The following have **not** been run here and must be treated as unverified until
 - Tauri Android prerequisites and mobile targets: https://v2.tauri.app/start/prerequisites/
 - Tauri Android build, APK/AAB and versionCode behavior: https://v2.tauri.app/distribute/google-play/
 - Tauri Android signing: https://v2.tauri.app/distribute/sign/android/
-- Tauri 2.12 Android template update to targetSdk 37: https://v2.tauri.app/blog/tauri-2.12/
+- Tauri 2.12 Android template update (the release workflow explicitly pins stable API 36 after the API 37 package could not be resolved by sdkmanager in run 48138381940): https://v2.tauri.app/blog/tauri-2.12/
 - Android 17 / API 37 and local-network behavior: https://android-developers.googleblog.com/2026/06/Android-17.html
 - Android 16 KB native-library alignment and NDK requirements: https://developer.android.com/guide/practices/page-sizes
 - GitHub Play target API policy: https://developer.android.com/google/play/requirements/target-sdk
+
+## Follow-up: Release workflow failures (2026-12-08)
+
+GitHub Actions Release run `48138381940` exposed two independent issues:
+
+- Android setup: `sdkmanager` could not resolve `platforms;android-37`. The workflow and Gradle preparation script are being aligned on stable Android 16 / API 36, which satisfies the Google Play target API requirement effective August 31, 2026. NDK r30 remains pinned to the published LTS version.
+- Windows security test: the test attempted to create both `Project` and `PROJECT`. On the default case-insensitive Windows filesystem, the second `mkdir` correctly returns `EEXIST`. The test now checks for case-collision rejection on filesystems that can represent both entries, and checks canonical case-insensitive resolution when they cannot.
+
+**Unverified:** these follow-up changes have not yet passed a fresh Windows/Ubuntu GitHub Actions run. Native Windows installers and Android APK/AAB remain unverified until the release workflow succeeds and the artifacts are installed/tested.
 
 ## Follow-up: GitHub Actions TypeScript failure (2026-12-08)
 

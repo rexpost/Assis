@@ -121,10 +121,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK 37 and NDK
+      - name: Set up Android SDK 36 and NDK
         uses: android-actions/setup-android@v4.0.4
         with:
-          packages: 'platform-tools platforms;android-37 build-tools;36.0.0 ndk;30.0.16248370'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;30.0.16248370'
+          log-accepted-android-sdk-licenses: false
 
       - name: Set up Rust stable and Android targets
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
