@@ -267,6 +267,11 @@ input, textarea, select { color: var(--text); }
 }
 .mode-readonly strong { font-size: 11px; font-weight: 650; }
 @media (max-width: 760px) {
+  button { min-height: 44px; }
+  .modal-backdrop {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
   .app-shell {
     height: var(--visual-viewport-height, 100dvh);
     padding: 0;
