@@ -38,8 +38,8 @@ export function detectPlatformCapabilities(hints: RuntimeHints): PlatformCapabil
     isTauri: hints.isTauri,
     // The existing keyring integration is configured for desktop OS backends only.
     supportsNativeSecretStorage: hints.isTauri && !isAndroid && platform !== 'web',
-    workspaceToolsEnabled: false,
-    runMode: 'chat-only',
+    workspaceToolsEnabled: false as const,
+    runMode: 'chat-only' as const,
   });
 }
 
