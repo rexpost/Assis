@@ -62,7 +62,7 @@ if (compileSdkReplacement !== null) {
 }
 gradle = replaceOrInsertTopLevelSdk(gradle, 'targetSdk', 37, 'defaultConfig');
 gradle = replaceOrInsertTopLevelSdk(gradle, 'minSdk', 24, 'defaultConfig');
-const ndkVersion = /^\s*ndkVersion\s*=\s*\"[^\"]+\"/m;
+const ndkVersion = /^\s*ndkVersion\s*=.*$/m;
 if (ndkVersion.test(gradle)) {
   gradle = gradle.replace(ndkVersion, '        ndkVersion = \"30.0.16248370\"');
 } else {
