@@ -72,15 +72,24 @@ if (ndkVersion.test(gradle)) {
   gradle = `${gradle.slice(0, open + 1)}\n        ndkVersion = \"30.0.16248370\"${gradle.slice(open + 1)}`;
 }
 
-// Keep the app ID stable even if a future template changes its default.
+// Keep both the Gradle namespace and installed package ID stable.
 const appId = 'com.forgeai.app';
+const namespace = /^\s*namespace\s*=.*$/m;
+if (namespace.test(gradle)) {
+  gradle = gradle.replace(namespace, `    namespace = "${appId}"`);
+} else {
+  const androidBlock = gradle.indexOf('android {');
+  const open = androidBlock < 0 ? -1 : gradle.indexOf('{', androidBlock);
+  if (open < 0) throw new Error('Could not find android block to set namespace.');
+  gradle = `${gradle.slice(0, open + 1)}\n    namespace = "${appId}"${gradle.slice(open + 1)}`;
+}
 const applicationId = /^\s*applicationId\s*=.*$/m;
 if (applicationId.test(gradle)) {
   gradle = gradle.replace(applicationId, `        applicationId = "${appId}"`);
 } else {
-  const defaultConfig = gradle.indexOf('defaultConfig');
-  const open = gradle.indexOf('{', defaultConfig);
-  if (defaultConfig < 0 || open < 0) throw new Error('Could not find defaultConfig block to set applicationId.');
+  const defaultConfig = gradle.indexOf('defaultConfig {');
+  const open = defaultConfig < 0 ? -1 : gradle.indexOf('{', defaultConfig);
+  if (open < 0) throw new Error('Could not find defaultConfig block to set applicationId.');
   gradle = `${gradle.slice(0, open + 1)}\n        applicationId = "${appId}"${gradle.slice(open + 1)}`;
 }
 
@@ -128,6 +137,7 @@ if (!manifest.includes('android.permission.INTERNET')) {
 await fs.writeFile(manifestFile, manifest);
 
 for (const [label, expected] of [
+  ['namespace', `namespace = "${appId}"`],
   ['applicationId', `applicationId = "${appId}"`],
   ['compileSdk', 'compileSdk = 37'],
   ['targetSdk', 'targetSdk = 37'],

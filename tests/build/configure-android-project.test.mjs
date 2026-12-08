@@ -29,6 +29,7 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const gradle = await fs.readFile(path.join(root, 'app', 'build.gradle.kts'), 'utf8');
   const manifest = await fs.readFile(path.join(root, 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  assert.match(gradle, /namespace = "com\.forgeai\.app"/);
   assert.match(gradle, /applicationId = "com\.forgeai\.app"/);
   assert.match(gradle, /compileSdk = 37/);
   assert.match(gradle, /targetSdk = 37/);
