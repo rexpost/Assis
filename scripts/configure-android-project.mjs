@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const projectRoot = path.resolve('apps/desktop/src-tauri/gen/android');
+const projectRoot = process.env.TAURI_ANDROID_PROJECT_PATH
+  ? path.resolve(process.env.TAURI_ANDROID_PROJECT_PATH)
+  : path.resolve('apps/desktop/src-tauri/gen/android');
 const gradleFile = path.join(projectRoot, 'app', 'build.gradle.kts');
 const manifestFile = path.join(projectRoot, 'app', 'src', 'main', 'AndroidManifest.xml');
 
@@ -16,7 +18,12 @@ function replaceOrInsertTopLevelSdk(source, key, value, blockStart) {
 }
 
 let gradle = await fs.readFile(gradleFile, 'utf8');
-gradle = replaceOrInsertTopLevelSdk(gradle, 'compileSdk', 37, 'android');
+const compileSdkBlock = /compileSdk\s*\{[\s\S]*?^\s*\}/m;
+if (compileSdkBlock.test(gradle)) {
+  gradle = gradle.replace(compileSdkBlock, 'compileSdk = 37');
+} else {
+  gradle = replaceOrInsertTopLevelSdk(gradle, 'compileSdk', 37, 'android');
+}
 gradle = replaceOrInsertTopLevelSdk(gradle, 'targetSdk', 37, 'defaultConfig');
 gradle = replaceOrInsertTopLevelSdk(gradle, 'minSdk', 24, 'defaultConfig');
 

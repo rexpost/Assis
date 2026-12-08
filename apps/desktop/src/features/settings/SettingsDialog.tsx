@@ -6,6 +6,7 @@ import { getProvider } from '@forge-ai/providers';
 import { ProviderError, type ProviderProfile } from '@forge-ai/core';
 import { secretStore } from '../../services';
 import { useAppStore } from '../../store';
+import { capabilities } from '../../capabilities';
 
 export function SettingsDialog() {
   const { t, i18n } = useTranslation();
@@ -168,7 +169,7 @@ export function SettingsDialog() {
           </aside>
 
           <div className="settings-content">
-            <div className="settings-section-heading"><div><h3>{isNew ? t('newProvider') : t('providerSettings')}</h3><p>{t('apiKeyHint')}</p></div><ShieldCheck size={21} /></div>
+            <div className="settings-section-heading"><div><h3>{isNew ? t('newProvider') : t('providerSettings')}</h3><p>{capabilities.isAndroid ? t('androidApiKeyHint') : t('apiKeyHint')}</p></div><ShieldCheck size={21} /></div>
             <div className="form-grid">
               <label className="form-field full"><span>{t('selectPreset')}</span><select value={providerPresets.find((preset) => preset.kind === draft.kind && preset.baseUrl === draft.baseUrl)?.id ?? 'custom'} onChange={(event) => choosePreset(event.target.value)}>{providerPresets.map((preset) => <option key={preset.id} value={preset.id}>{presetLabel(preset.id)}</option>)}</select></label>
               <label className="form-field"><span>{t('profileName')}</span><input value={draft.name} onChange={(event) => updateDraft('name', event.target.value)} /></label>
@@ -190,7 +191,7 @@ export function SettingsDialog() {
               <button className="secondary-button" onClick={() => void testConnection()}>{t('testConnection')}</button>
               <button className="primary-button" onClick={() => void save()}>{t('saveProvider')}</button>
             </div>
-            {!secretStore.persistent && <p className="warning-note">{t('keyStorageWarning')}</p>}
+            {capabilities.isAndroid ? <p className="warning-note">{t('androidKeyStorageWarning')}</p> : !secretStore.persistent && <p className="warning-note">{t('keyStorageWarning')}</p>}
             {draft.baseUrl.startsWith('http://') && !/(localhost|127\.0\.0\.1|\[::1\])/.test(draft.baseUrl) && <p className="warning-note">{t('insecureHttpWarning')}</p>}
           </div>
         </div>

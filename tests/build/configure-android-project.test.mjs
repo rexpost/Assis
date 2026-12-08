@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const script = path.join(repoRoot, 'scripts/configure-android-project.mjs');
+
+async function fixture() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'forgeai-android-gradle-'));
+  const app = path.join(root, 'app');
+  await fs.mkdir(path.join(app, 'src', 'main'), { recursive: true });
+  await fs.writeFile(path.join(app, 'build.gradle.kts'), `plugins {\n    id("com.android.application")\n}\n\nandroid {\n    namespace = "org.example.old"\n    compileSdk = 35\n    defaultConfig {\n        applicationId = "org.example.old"\n        minSdk = 24\n        targetSdk = 35\n    }\n    buildTypes {\n        getByName("release") { }\n    }\n}\n`);
+  await fs.writeFile(path.join(app, 'src', 'main', 'AndroidManifest.xml'), '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application /></manifest>');
+  return root;
+}
+
+test('Android CI preparation sets stable app id, SDK levels and INTERNET permission', async () => {
+  const root = await fixture();
+  const result = spawnSync(process.execPath, [script], {
+    cwd: repoRoot,
+    env: { ...process.env, TAURI_ANDROID_PROJECT_PATH: root, ANDROID_SIGNING_ENABLED: 'false' },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const gradle = await fs.readFile(path.join(root, 'app', 'build.gradle.kts'), 'utf8');
+  const manifest = await fs.readFile(path.join(root, 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  assert.match(gradle, /applicationId = "com\.forgeai\.app"/);
+  assert.match(gradle, /compileSdk = 37/);
+  assert.match(gradle, /targetSdk = 37/);
+  assert.match(gradle, /minSdk = 24/);
+  assert.match(manifest, /android\.permission\.INTERNET/);
+});
+
+test('Android CI preparation adds separate release signing properties when configured', async () => {
+  const root = await fixture();
+  const keystore = path.join(root, 'upload-key.jks');
+  await fs.writeFile(keystore, 'fixture-only-not-a-real-keystore');
+  const result = spawnSync(process.execPath, [script], {
+    cwd: repoRoot,
+    env: {
+      ...process.env,
+      TAURI_ANDROID_PROJECT_PATH: root,
+      ANDROID_SIGNING_ENABLED: 'true',
+      ANDROID_KEYSTORE_PATH: keystore,
+      ANDROID_KEYSTORE_PASSWORD: 'store-pass',
+      ANDROID_KEY_ALIAS: 'upload',
+      ANDROID_KEY_PASSWORD: 'key-pass',
+    },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const properties = await fs.readFile(path.join(root, 'keystore.properties'), 'utf8');
+  const gradle = await fs.readFile(path.join(root, 'app', 'build.gradle.kts'), 'utf8');
+  assert.match(properties, /storePassword=store-pass/);
+  assert.match(properties, /keyPassword=key-pass/);
+  assert.match(gradle, /create\("forgeAiRelease"\)/);
+  assert.match(gradle, /signingConfig = signingConfigs\.getByName\("forgeAiRelease"\)/);
+});

@@ -19,6 +19,22 @@ export function App() {
   const nativeConfigLoaded = useRef(false);
 
   useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const updateViewportHeight = () => {
+      document.documentElement.style.setProperty('--visual-viewport-height', `${viewport.height}px`);
+    };
+    updateViewportHeight();
+    viewport.addEventListener('resize', updateViewportHeight);
+    viewport.addEventListener('scroll', updateViewportHeight);
+    return () => {
+      viewport.removeEventListener('resize', updateViewportHeight);
+      viewport.removeEventListener('scroll', updateViewportHeight);
+      document.documentElement.style.removeProperty('--visual-viewport-height');
+    };
+  }, []);
+
+  useEffect(() => {
     void i18n.changeLanguage(settings.language);
     document.documentElement.lang = settings.language;
     document.documentElement.dir = settings.language === 'fa' ? 'rtl' : 'ltr';

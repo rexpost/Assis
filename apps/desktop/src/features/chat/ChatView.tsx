@@ -6,6 +6,7 @@ import { ChatMessageItem } from './ChatMessageItem';
 import { DemoPanel } from './DemoPanel';
 import { useAppStore } from '../../store';
 import { useChat } from '../../hooks/useChat';
+import { capabilities } from '../../capabilities';
 
 export function ChatView() {
   const { t } = useTranslation();
@@ -52,10 +53,13 @@ export function ChatView() {
         <div className="topbar-controls">
           <label className="topbar-select-wrap"><span>{t('provider')}</span><select value={activeProfile?.id ?? ''} onChange={(event) => changeProfile(event.target.value)} aria-label={t('provider')}>{settings.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><ChevronDown size={13} /></label>
           <button className="topbar-model-button" onClick={() => setSettingsOpen(true)} aria-label={t('model')}><span>{t('model')}</span><strong>{activeProfile?.model ?? t('selectModel')}</strong><ChevronDown size={13} /></button>
-          <label className="topbar-select-wrap mode-select"><span>{t('runMode')}</span><select value={session?.mode ?? 'chat-only'} onChange={(event) => changeMode(event.target.value as RunMode)} aria-label={t('runMode')}><option value="chat-only">{t('chatOnly')}</option><option value="local" disabled>{t('localMode')} · {t('comingSoon')}</option><option value="remote" disabled>{t('remoteMode')} · {t('comingSoon')}</option></select><ChevronDown size={13} /></label>
+          {capabilities.isAndroid
+            ? <div className="topbar-select-wrap mode-select mode-readonly"><span>{t('runMode')}</span><strong>{t('chatOnly')}</strong></div>
+            : <label className="topbar-select-wrap mode-select"><span>{t('runMode')}</span><select value={session?.mode ?? 'chat-only'} onChange={(event) => changeMode(event.target.value as RunMode)} aria-label={t('runMode')}><option value="chat-only">{t('chatOnly')}</option><option value="local" disabled>{t('localMode')} · {t('comingSoon')}</option><option value="remote" disabled>{t('remoteMode')} · {t('comingSoon')}</option></select><ChevronDown size={13} /></label>}
           <button className="icon-button topbar-settings" onClick={() => setSettingsOpen(true)} aria-label={t('settings')}><Settings2 size={17} /></button>
         </div>
       </header>
+      {capabilities.isAndroid && <div className="android-mode-notice" role="status">{t('androidChatOnlyNotice')}</div>}
       <div className="chat-scroll-area">
         <div className="chat-content">
           {!hasMessages && !demoActive && (
