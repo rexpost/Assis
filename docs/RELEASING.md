@@ -23,14 +23,17 @@ git remote add origin https://github.com/<OWNER>/forge-ai.git
 git push -u origin HEAD
 ```
 
-The CI workflow creates and commits `package-lock.json` on the first branch push if it is missing. For pull requests or first-run race conditions it creates a temporary lockfile before `npm ci`. If branch protection prevents the bot from pushing the generated lockfile, generate it locally and commit it:
+The CI workflow creates and commits `package-lock.json` and `apps/desktop/src-tauri/Cargo.lock` on the first branch push if they are missing. For pull requests or first-run race conditions it creates a temporary npm lockfile before `npm ci`. If branch protection prevents the bot from pushing the generated lockfiles, allow the GitHub Actions bot to update lockfiles or use a trusted GitHub Codespace/runner with Node 22 and Rust stable to generate them. The commands are:
 
-```powershell
+```bash
 npm install --package-lock-only
-git add package-lock.json
-git commit -m "build: add npm lockfile"
+cargo generate-lockfile --manifest-path apps/desktop/src-tauri/Cargo.toml
+git add package-lock.json apps/desktop/src-tauri/Cargo.lock
+git commit -m "build: add dependency lockfiles"
 git push
 ```
+
+You do not need to install Rust on your own computer; run the Cargo command on the GitHub runner/Codespace if required.
 
 ## 2. Configure Android release signing (optional, recommended for Play Store)
 

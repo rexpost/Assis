@@ -30,7 +30,7 @@
 
 The following have **not** been run here and must be treated as unverified until the corresponding workflow is green:
 
-- `npm ci`, because the supplied repository had no `package-lock.json` and the npm registry could not be reached from this environment. An offline lockfile attempt failed because the package metadata was not cached; the online attempt timed out. CI bootstraps and commits `package-lock.json` on a branch push if missing, and generates a temporary lockfile before `npm ci` on PRs/first-run checkouts.
+- `npm ci`, because the supplied repository had no `package-lock.json` and the npm registry could not be reached from this environment. An offline lockfile attempt failed because the package metadata was not cached; the online attempt timed out. The supplied archive had neither `package-lock.json` nor `apps/desktop/src-tauri/Cargo.lock`. CI bootstraps and commits both on a branch push if missing, and generates a temporary npm lockfile before `npm ci` on PRs/first-run checkouts. This bootstrap behavior has not yet been executed on GitHub.
 - `npm run lint` was attempted and stopped with `eslint: not found`.
 - `npm run typecheck` was attempted and stopped because `@types/node`, `vite/client` and `vitest/globals` definitions are not installed.
 - `npm test` was attempted and stopped with `vitest: not found`.
