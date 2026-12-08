@@ -19,6 +19,14 @@
 
 ## Phase 2 security requirements (release blockers)
 
+### Current partial implementation (2026-12-08)
+
+`packages/permissions/src/index.mjs` now provides a dependency-free policy kernel with path preflight checks, permission-mode evaluation, conservative command inspection, secret redaction, and a hash-chained JSONL audit log. Its direct Node test suite is `tests/security/permissions.test.mjs`.
+
+This is **not yet the native security boundary**. It is not connected to Tauri tools, does not eliminate filesystem TOCTOU races, does not persist rules, and must not be used as the sole control around file writes or process execution. See `docs/PHASE2-REPORT.md` for exact scope and limitations.
+
+## Phase 2 security requirements (release blockers)
+
 - Workspace root canonicalization and symlink-aware containment checks on every operation.
 - Plan mode is read-only. Ask mode is the default and prompts for every write and command. Auto-edit approves only edits; commands still prompt. Auto-all requires a separate explicit opt-in and warning.
 - Per-tool and per-command allow/deny rules; persisted allow rules must be narrow and reviewable.

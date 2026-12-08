@@ -4,7 +4,7 @@
 
 [MIT License](./LICENSE) · TypeScript · Tauri 2 · React
 
-> **Status:** Phase 1 implementation in progress. This repository currently provides the chat foundation and provider integrations. Real workspace tools, permissions and remote execution are intentionally not enabled yet.
+> **Status:** Phase 1 verification is incomplete. A partial Phase 2 security-policy kernel is included, but no real workspace write, shell, Git-mutation or agent execution capability is enabled. See `docs/PHASE1-VERIFICATION.md` and `docs/PHASE2-REPORT.md`.
 
 ## What is included now
 
@@ -17,6 +17,7 @@
 - Multiple chat sessions, search, rename, pin, delete and Markdown/JSON export.
 - English and Persian locale resources, runtime language switching and an RTL foundation.
 - Simulated permission/diff demo that never changes real files.
+- Partial standalone permission-policy kernel in `packages/permissions` (not wired to native execution).
 - One-shot CLI command using `APP_API_KEY`, `APP_BASE_URL`, `APP_MODEL` and `APP_PROVIDER`.
 
 ## Screenshots
@@ -125,12 +126,14 @@ Read [ARCHITECTURE](./docs/ARCHITECTURE.md), [SECURITY](./docs/SECURITY.md), [pr
 
 The project is designed around explicit user authority. Phase 1 has no real file or command tools. Phase 2 must ship canonical workspace containment, symlink checks, approval-gated diffs, command restrictions, snapshots and audit events before any write/command capability is enabled. Files and web content will be treated as untrusted input. Remote mode will require authenticated pairing and server-side authorization.
 
-Read the full [security model](./docs/SECURITY.md). Report vulnerabilities privately to the maintainers rather than opening a public issue with an exploit.
+Read the full [security model](./docs/SECURITY.md), [Phase 1 verification](./docs/PHASE1-VERIFICATION.md) and [Phase 2 delivery report](./docs/PHASE2-REPORT.md). The current policy kernel is not an OS sandbox and does not make Phase 2 release-ready. Report vulnerabilities privately to the maintainers rather than opening a public issue with an exploit.
 
 ## Quality checks
 
 ```bash
 npm run i18n:check
+npm run test:security
+npm run lint
 npm run typecheck
 npm test
 npm run build

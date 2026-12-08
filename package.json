@@ -20,7 +20,8 @@
     "cli": "tsx apps/cli/src/index.ts",
     "build:desktop": "npm run tauri:build -w @forge-ai/desktop",
     "test:e2e": "playwright test",
-    "app": "tsx apps/cli/src/index.ts"
+    "app": "tsx apps/cli/src/index.ts",
+    "test:security": "node --test tests/security/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

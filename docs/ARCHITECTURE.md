@@ -35,6 +35,18 @@ Phase 3 Android UI ────────> same shared packages + SAF/Keystore
 - API keys are stored in the OS credential service on desktop. Browser preview is memory-only.
 - No filesystem, shell, git, MCP or remote pairing tool is enabled.
 
+## Phase 2 partial implementation
+
+`packages/permissions` contains a platform-independent policy kernel. It is intentionally not wired to the desktop UI or native filesystem/process execution. The only safe integration direction is:
+
+```text
+Desktop UI -> Core tool request -> Permission policy -> Tauri native adapter
+                                             |
+                                             +-> append-only audit event
+```
+
+The Tauri adapter must independently enforce workspace containment at the point of use, use race-resistant directory-handle operations, and reject any request that has not passed the current permission decision. The JavaScript path preflight must never be treated as a sandbox by itself.
+
 ## Future boundaries
 
 - Phase 2 introduces a capability broker that is the only path to workspace access. All file paths are resolved relative to a user-selected root and checked after symlink resolution.
