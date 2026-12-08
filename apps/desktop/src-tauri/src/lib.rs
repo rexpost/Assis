@@ -1,10 +1,9 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 #[cfg(not(target_os = "android"))]
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, env, fs};
 
+#[cfg(not(target_os = "android"))]
 const SERVICE_NAME: &str = "org.forgeai.desktop";
 
 #[derive(Debug, Default, Deserialize)]
