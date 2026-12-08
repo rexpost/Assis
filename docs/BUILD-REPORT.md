@@ -74,3 +74,15 @@ The following have **not** been run here and must be treated as unverified until
 - Android 17 / API 37 and local-network behavior: https://android-developers.googleblog.com/2026/06/Android-17.html
 - Android 16 KB native-library alignment and NDK requirements: https://developer.android.com/guide/practices/page-sizes
 - GitHub Play target API policy: https://developer.android.com/google/play/requirements/target-sdk
+
+## Follow-up: GitHub Actions TypeScript failure (2026-12-08)
+
+The first CI run reported TypeScript errors in `apps/desktop/vite.config.ts`, `apps/desktop/src/i18n/index.ts`, and `apps/desktop/src/hooks/useChat.ts`. The source fixes prepared against the delivered repository snapshot are:
+
+- Normalize the React Vite plugin type at the config boundary with `PluginOption`; this is a type-only assertion and does not change the plugin or runtime behavior.
+- Give `@forge-ai/i18n` a conventional package-root export (`./src/index.ts`) that re-exports the English and Persian JSON dictionaries; the desktop app now imports from `@forge-ai/i18n` instead of wildcard JSON subpaths.
+- Merge optional token usage with `...(usage ?? {})` so the spread operand is always an object.
+
+Locally re-run and passed: 11 security Node tests, 3 Android preparation Node tests, 181-key English/Persian parity check, static package/JSON checks, and `git diff --check`.
+
+**Still unverified:** the full TypeScript check and Vite build. `npm install` could not complete in this environment because registry access timed out, so the exact GitHub runner toolchain must confirm the fix. The supplied ZIP's Git HEAD is `aab2f76`; the GitHub Actions screenshot refers to commit `5ecfc10`. Apply the patch to that branch only after checking that the three affected files have not materially changed since this snapshot.

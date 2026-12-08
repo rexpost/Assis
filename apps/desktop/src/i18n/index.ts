@@ -1,7 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import en from '@forge-ai/i18n/locales/en/translation.json';
-import fa from '@forge-ai/i18n/locales/fa/translation.json';
+import { en, fa } from '@forge-ai/i18n';
 
 const supported = ['en', 'fa'] as const;
 const detected = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('fa') ? 'fa' : 'en';

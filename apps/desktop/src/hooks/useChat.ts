@@ -65,7 +65,7 @@ export function useChat() {
           }));
         }
         if (chunk.type === 'usage' && chunk.usage) {
-          usage = { ...usage, ...chunk.usage };
+          usage = { ...(usage ?? {}), ...chunk.usage };
           if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
             usage.totalTokens = usage.totalTokens ?? usage.inputTokens + usage.outputTokens;
           }
