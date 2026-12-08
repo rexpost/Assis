@@ -48,13 +48,26 @@ test('rejects symlink escape and allows in-root symlink', async (t) => {
   assert.equal(await resolveWorkspacePath(root, 'safe-link', { mustExist: true }), path.join(canonicalRoot, 'inside.txt'));
 });
 
-test('case-insensitive resolution detects case collisions and resolves actual spelling', async () => {
+test('case-insensitive resolution detects collisions where supported and resolves actual spelling', async () => {
   const root = await tempDir();
   await fs.mkdir(path.join(root, 'Project'));
   const canonicalRoot = await fs.realpath(root);
-  assert.equal(await resolveWorkspacePath(root, 'project/file.ts', { caseInsensitive: true }), path.join(canonicalRoot, 'Project', 'file.ts'));
-  await fs.mkdir(path.join(root, 'PROJECT'));
-  await assert.rejects(resolveWorkspacePath(root, 'project/x', { caseInsensitive: true }), { code: 'CASE_COLLISION' });
+  const expected = path.join(canonicalRoot, 'Project', 'file.ts');
+  assert.equal(await resolveWorkspacePath(root, 'project/file.ts', { caseInsensitive: true }), expected);
+
+  let supportsCaseDistinctEntries = true;
+  try {
+    await fs.mkdir(path.join(root, 'PROJECT'));
+  } catch (error) {
+    if (error?.code === 'EEXIST') supportsCaseDistinctEntries = false;
+    else throw error;
+  }
+
+  if (supportsCaseDistinctEntries) {
+    await assert.rejects(resolveWorkspacePath(root, 'project/x', { caseInsensitive: true }), { code: 'CASE_COLLISION' });
+  } else {
+    assert.equal(await resolveWorkspacePath(root, 'PROJECT/file.ts', { caseInsensitive: true }), expected);
+  }
 });
 
 test('Plan is read-only and Ask requires approval for writes', () => {

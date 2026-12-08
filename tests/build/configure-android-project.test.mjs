@@ -31,8 +31,8 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   const manifest = await fs.readFile(path.join(root, 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
   assert.match(gradle, /namespace = "com\.forgeai\.app"/);
   assert.match(gradle, /applicationId = "com\.forgeai\.app"/);
-  assert.match(gradle, /compileSdk = 37/);
-  assert.match(gradle, /targetSdk = 37/);
+  assert.match(gradle, /compileSdk = 36/);
+  assert.match(gradle, /targetSdk = 36/);
   assert.match(gradle, /minSdk = 24/);
   assert.match(gradle, /ndkVersion = "30\.0\.16248370"/);
   assert.match(manifest, /android\.permission\.INTERNET/);
@@ -57,7 +57,7 @@ test('Android CI preparation replaces nested compileSdk release DSL safely', asy
   });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const updated = await fs.readFile(gradlePath, 'utf8');
-  assert.match(updated, /compileSdk = 37/);
+  assert.match(updated, /compileSdk = 36/);
   assert.equal((updated.match(/compileSdk/g) ?? []).length, 1);
   assert.equal((updated.match(/{/g) ?? []).length, (updated.match(/}/g) ?? []).length, 'Gradle braces remain balanced');
 });

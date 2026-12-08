@@ -54,13 +54,13 @@ function replaceOrInsertTopLevelSdk(source, key, value, blockStart) {
 }
 
 let gradle = await fs.readFile(gradleFile, 'utf8');
-const compileSdkReplacement = replaceSdkBlock(gradle, 'compileSdk', 37);
+const compileSdkReplacement = replaceSdkBlock(gradle, 'compileSdk', 36);
 if (compileSdkReplacement !== null) {
   gradle = compileSdkReplacement;
 } else {
-  gradle = replaceOrInsertTopLevelSdk(gradle, 'compileSdk', 37, 'android');
+  gradle = replaceOrInsertTopLevelSdk(gradle, 'compileSdk', 36, 'android');
 }
-gradle = replaceOrInsertTopLevelSdk(gradle, 'targetSdk', 37, 'defaultConfig');
+gradle = replaceOrInsertTopLevelSdk(gradle, 'targetSdk', 36, 'defaultConfig');
 gradle = replaceOrInsertTopLevelSdk(gradle, 'minSdk', 24, 'defaultConfig');
 const ndkVersion = /^\s*ndkVersion\s*=.*$/m;
 if (ndkVersion.test(gradle)) {
@@ -139,12 +139,12 @@ await fs.writeFile(manifestFile, manifest);
 for (const [label, expected] of [
   ['namespace', `namespace = "${appId}"`],
   ['applicationId', `applicationId = "${appId}"`],
-  ['compileSdk', 'compileSdk = 37'],
-  ['targetSdk', 'targetSdk = 37'],
+  ['compileSdk', 'compileSdk = 36'],
+  ['targetSdk', 'targetSdk = 36'],
   ['minSdk', 'minSdk = 24'],
   ['ndkVersion', 'ndkVersion = "30.0.16248370"'],
 ]) {
   if (!gradle.includes(expected)) throw new Error(`Android project verification failed: ${label} was not configured.`);
 }
 if (!manifest.includes('android.permission.INTERNET')) throw new Error('Android INTERNET permission was not added.');
-console.log(`Android project configured: ${appId}, minSdk 24, targetSdk 37, compileSdk 37, signing=${signingEnabled}`);
+console.log(`Android project configured: ${appId}, minSdk 24, targetSdk 36, compileSdk 36, signing=${signingEnabled}`);
