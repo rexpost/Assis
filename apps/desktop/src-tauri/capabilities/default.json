@@ -1,0 +1,10 @@
+{
+  "identifier": "main-capability",
+  "description": "Minimal capability for the ForgeAI main window. Provider network requests are permitted by Android INTERNET and the app CSP; no filesystem or shell plugins are granted.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}
