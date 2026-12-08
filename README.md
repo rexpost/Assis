@@ -8,7 +8,7 @@
 
 ## Install
 
-1. Open this repository's **Releases** page and download the latest Windows `.exe` installer or Android `.apk`.
+1. Open this repository's [**Releases**](../../releases) page and download the latest Windows `.exe` installer or Android `.apk`.
 2. On Windows, run the `.exe` and follow the installer. On Android, allow **Install unknown apps** for the browser or file manager you used, then open the downloaded `.apk` and confirm installation.
 
 GitHub Actions builds these installers. End users do not need Rust, Visual Studio, Gradle or Android Studio to install ForgeAI.
@@ -17,7 +17,7 @@ If Android release-signing secrets are not configured, Releases contain an insta
 
 ### نصب (فارسی)
 
-۱. وارد صفحه **Releases** همین مخزن شوید و فایل نصب ویندوز با پسوند `.exe` یا فایل اندروید با پسوند `.apk` را دریافت کنید.
+۱. وارد صفحه [**Releases**](../../releases) همین مخزن شوید و فایل نصب ویندوز با پسوند `.exe` یا فایل اندروید با پسوند `.apk` را دریافت کنید.
 
 ۲. در ویندوز فایل `.exe` را اجرا و مراحل نصب را دنبال کنید. در اندروید، برای مرورگر یا فایل‌منیجری که فایل را دریافت کرده‌اید مجوز **Install unknown apps / نصب برنامه‌های ناشناس** را فعال کنید؛ سپس فایل `.apk` را باز کرده و نصب را تأیید کنید.
 
