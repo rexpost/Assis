@@ -62,6 +62,15 @@ if (compileSdkReplacement !== null) {
 }
 gradle = replaceOrInsertTopLevelSdk(gradle, 'targetSdk', 37, 'defaultConfig');
 gradle = replaceOrInsertTopLevelSdk(gradle, 'minSdk', 24, 'defaultConfig');
+const ndkVersion = /^\s*ndkVersion\s*=\s*\"[^\"]+\"/m;
+if (ndkVersion.test(gradle)) {
+  gradle = gradle.replace(ndkVersion, '        ndkVersion = \"30.0.16248370\"');
+} else {
+  const androidBlock = gradle.indexOf('android {');
+  const open = androidBlock < 0 ? -1 : gradle.indexOf('{', androidBlock);
+  if (open < 0) throw new Error('Could not find android block to set NDK version.');
+  gradle = `${gradle.slice(0, open + 1)}\n        ndkVersion = \"30.0.16248370\"${gradle.slice(open + 1)}`;
+}
 
 // Keep the app ID stable even if a future template changes its default.
 const appId = 'com.forgeai.app';
@@ -123,6 +132,7 @@ for (const [label, expected] of [
   ['compileSdk', 'compileSdk = 37'],
   ['targetSdk', 'targetSdk = 37'],
   ['minSdk', 'minSdk = 24'],
+  ['ndkVersion', 'ndkVersion = \"30.0.16248370\"'],
 ]) {
   if (!gradle.includes(expected)) throw new Error(`Android project verification failed: ${label} was not configured.`);
 }

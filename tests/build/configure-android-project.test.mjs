@@ -32,6 +32,7 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(gradle, /compileSdk = 37/);
   assert.match(gradle, /targetSdk = 37/);
   assert.match(gradle, /minSdk = 24/);
+  assert.match(gradle, /ndkVersion = "30\.0\.16248370"/);
   assert.match(manifest, /android\.permission\.INTERNET/);
 });
 

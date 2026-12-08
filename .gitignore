@@ -16,3 +16,4 @@ forge-ai.config.json
 *.jks
 *.keystore
 keystore.properties
+*.jks.base64

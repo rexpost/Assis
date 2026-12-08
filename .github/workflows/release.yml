@@ -90,7 +90,7 @@ jobs:
           }
 
       - name: Upload Windows installers
-        uses: actions/upload-artifact@v7.0.0
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: windows-installers
           path: artifacts/windows/*
@@ -125,7 +125,7 @@ jobs:
       - name: Set up Android SDK 37 and NDK
         uses: android-actions/setup-android@v4.0.4
         with:
-          packages: 'platforms;android-37 ndk;27.2.12479018'
+          packages: 'platforms;android-37 ndk;30.0.16248370'
 
       - name: Set up Rust stable and Android targets
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -141,8 +141,8 @@ jobs:
       - name: Set NDK_HOME
         shell: bash
         run: |
-          echo "NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          test -d "${ANDROID_HOME}/ndk/27.2.12479018"
+          echo "NDK_HOME=${ANDROID_HOME}/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          test -d "${ANDROID_HOME}/ndk/30.0.16248370"
 
       - name: Generate temporary lockfile if missing
         shell: bash
@@ -226,8 +226,8 @@ jobs:
         shell: bash
         env:
           SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
-          RELEASE_LABEL: ${{ github.ref_name }}
         run: |
+          RELEASE_LABEL="${GITHUB_REF_NAME//\//-}"
           mkdir -p artifacts/android
           mapfile -t apks < <(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -print)
           if [ "${#apks[@]}" -ne 1 ]; then
@@ -249,7 +249,7 @@ jobs:
           fi
 
       - name: Upload Android packages
-        uses: actions/upload-artifact@v7.0.0
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: android-packages
           path: artifacts/android/*
@@ -285,7 +285,7 @@ jobs:
           test -s SHA256SUMS.txt
 
       - name: Upload combined artifacts for manual workflow runs
-        uses: actions/upload-artifact@v7.0.0
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: forgeai-release-assets
           path: release-assets/*
