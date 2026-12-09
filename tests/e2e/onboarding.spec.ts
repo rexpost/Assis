@@ -72,3 +72,10 @@ test('settings opens in the simple view and keeps technical controls under Advan
   await dialog.locator('details.settings-advanced > summary').click();
   await expect(dialog.getByLabel('Maximum output tokens')).toBeVisible();
 });
+
+test('chat starts with one clear next action and no unavailable run-mode control', async ({ page }) => {
+  await prepareFirstRun(page, 'en');
+  await page.locator('.onboarding-close').click();
+  await expect(page.locator('.mode-select, .android-mode-notice, .suggestion-grid')).toHaveCount(0);
+  await expect(page.getByText('Type below to start a chat with your selected model.')).toBeVisible();
+});
