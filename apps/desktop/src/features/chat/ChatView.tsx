@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, ChevronDown, Menu, Play, Send, Settings2, Square, Sparkles } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { Bot, ChevronDown, Menu, MessageSquarePlus, Play, Send, Settings2, Square, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { RunMode } from '@forge-ai/core';
-import { ChatMessageItem } from './ChatMessageItem';
-import { DemoPanel } from './DemoPanel';
+import { ChatTimeline } from './ChatTimeline';
+const DemoPanel = lazy(() => import('./DemoPanel').then(module => ({ default: module.DemoPanel })));
 import { useAppStore } from '../../store';
 import { useChat } from '../../hooks/useChat';
 import { capabilities } from '../../capabilities';
@@ -11,10 +11,10 @@ import { capabilities } from '../../capabilities';
 export function ChatView() {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const settings = useAppStore((state) => state.settings);
   const session = useAppStore((state) => state.sessions.find((item) => item.id === state.activeSessionId));
   const updateSession = useAppStore((state) => state.updateSession);
+  const createNewSession = useAppStore(state => state.createNewSession);
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen);
   const setDemoActive = useAppStore((state) => state.setDemoActive);
   const setSidebarOpen = useAppStore((state) => state.setSidebarOpen);
@@ -23,8 +23,6 @@ export function ChatView() {
   const activeProfile = settings.profiles.find((item) => item.id === session?.profileId) ?? settings.profiles.find((item) => item.id === settings.activeProfileId);
   const isGenerating = Boolean(session?.messages.some((message) => message.role === 'assistant' && message.status === 'streaming'));
   const hasMessages = Boolean(session?.messages.length);
-
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [session?.messages.length, session?.messages.at(-1)?.content, demoActive]);
 
   const submit = () => {
     if (!input.trim() || isGenerating) return;
@@ -49,7 +47,7 @@ export function ChatView() {
   return (
     <main className="chat-main">
       <header className="chat-topbar">
-        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setSidebarOpen(true)} aria-label={t('session')}><Menu size={18} /></button><div className="mobile-brand"><div className="brand-mark"><Bot size={18} /></div><strong>{t('appName')}</strong></div><div className="topbar-session-title">{session?.title ?? t('newChat')}</div></div>
+        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setSidebarOpen(true)} aria-label={t('session')}><Menu size={18} /></button><button className="icon-button topbar-new-chat" onClick={() => { createNewSession(); setInput(''); }} aria-label={t('newChat')} title={t('newChat')}><MessageSquarePlus size={19} /></button><div className="mobile-brand"><div className="brand-mark"><Bot size={18} /></div><strong>{t('appName')}</strong></div><div className="topbar-session-title">{session?.title ?? t('newChat')}</div></div>
         <div className="topbar-controls">
           <label className="topbar-select-wrap"><span>{t('provider')}</span><select value={activeProfile?.id ?? ''} onChange={(event) => changeProfile(event.target.value)} aria-label={t('provider')}>{settings.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><ChevronDown size={13} /></label>
           <button className="topbar-model-button" onClick={() => setSettingsOpen(true)} aria-label={t('model')}><span>{t('model')}</span><strong>{activeProfile?.model ?? t('selectModel')}</strong><ChevronDown size={13} /></button>
@@ -61,7 +59,7 @@ export function ChatView() {
       </header>
       {capabilities.isAndroid && <div className="android-mode-notice" role="status">{t('androidChatOnlyNotice')}</div>}
       <div className="chat-scroll-area">
-        <div className="chat-content">
+        {hasMessages && !demoActive && session ? <ChatTimeline key={session.id} messages={session.messages} retry={retry} /> : <div className="chat-content">
           {!hasMessages && !demoActive && (
             <div className="welcome-state">
               <div className="welcome-icon"><Sparkles size={25} /></div>
@@ -71,14 +69,12 @@ export function ChatView() {
               <button className="demo-launch-button" onClick={() => setDemoActive(true)}><Play size={15} />{t('firstRunDemo')}</button>
             </div>
           )}
-          {session?.messages.map((message) => <ChatMessageItem key={message.id} message={message} onRetry={message.status === 'error' ? retry : undefined} />)}
-          {demoActive && <DemoPanel />}
-          <div ref={messagesEndRef} />
-        </div>
+          {demoActive && <Suspense fallback={null}><DemoPanel /></Suspense>}
+        </div>}
       </div>
       <div className="composer-area">
         <div className="composer-box">
-          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
+          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
           <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={submit} disabled={!input.trim()} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
         </div>
         <div className="composer-disclaimer">{t('networkHint')}</div>

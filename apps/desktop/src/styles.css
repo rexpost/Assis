@@ -379,3 +379,32 @@ input, textarea, select { color: var(--text); }
   text-align: left;
   overflow-wrap: anywhere;
 }
+
+/* A1: bounded mobile layout and virtualized conversation. */
+.chat-scroll-area { min-height: 0; scroll-behavior: auto; overflow: hidden; }
+.virtual-timeline { height: 100%; }
+.virtual-message { max-width: 900px; margin-inline: auto; padding: 8px 34px; }
+.virtual-message .message-row { margin-block: 0 12px; }
+.stream-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.topbar-new-chat { display: none; }
+.persistence-notice { position: fixed; inset-inline: 8px; inset-block-end: 4px; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 6px; font-size: 12px; z-index: 40; pointer-events: none; }
+@media (max-width: 760px) {
+  .modal-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .sidebar, .settings-modal, .onboarding-modal, .composer-box { box-shadow: none; }
+  .sidebar { transition: none; }
+  .virtual-message { padding: 8px 12px; }
+  .chat-topbar { height: auto; min-height: calc(60px + env(safe-area-inset-top, 0px)); flex: 0 0 auto; flex-wrap: wrap; gap: 4px; padding-block-end: 4px; }
+  .topbar-left, .topbar-controls { min-width: 0; }
+  .topbar-controls { flex: 1; justify-content: flex-end; gap: 4px; }
+  .topbar-new-chat { display: grid; place-items: center; }
+  .topbar-model-button { display: flex; min-width: 0; max-width: 135px; flex: 1; justify-content: center; min-height: 44px; }
+  .topbar-model-button strong { direction: ltr; }
+  .topbar-controls .mode-select { display: none; }
+  .mobile-brand { display: none; }
+  .mobile-menu-button, .topbar-new-chat, .topbar-settings, .icon-button, .send-button, .settings-actions button, .profile-nav-item, .session-actions button { min-width: 44px; min-height: 44px; }
+  .topbar-select-wrap select { max-width: 95px; min-height: 44px; }
+  .composer-area { flex-shrink: 0; }
+  .markdown-body { font-size: 14px; }
+  .chat-content { overflow-y: auto; height: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }

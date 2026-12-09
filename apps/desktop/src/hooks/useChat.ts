@@ -3,6 +3,8 @@ import { getProvider, safeProviderErrorDetail } from '@forge-ai/providers';
 import { ProviderError, type ChatMessage, type ProviderErrorCode } from '@forge-ai/core';
 import { secretStore } from '../services';
 import { useAppStore } from '../store';
+import { createTokenBatch } from './tokenBatch';
+import { flushSessionPersistence } from '../sessionPersistence';
 
 const controllers = new Map<string, AbortController>();
 
@@ -37,6 +39,9 @@ export function useChat() {
     const controller = new AbortController();
     controllers.set(session.id, controller);
 
+    const batch = createTokenBatch(text => {
+      useAppStore.getState().updateMessage(session.id, assistantMessage.id, message => ({ ...message, content: message.content + text }));
+    });
     try {
       const apiKey = profile.secretRef ? await secretStore.get(profile.secretRef) : null;
       const language = useAppStore.getState().settings.language;
@@ -59,11 +64,7 @@ export function useChat() {
           replyLanguage,
         ].filter(Boolean).join(' '),
       })) {
-        if (chunk.type === 'text' && chunk.text) {
-          useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
-            ...message, content: message.content + chunk.text, status: 'streaming',
-          }));
-        }
+        if (chunk.type === 'text' && chunk.text) batch.push(chunk.text);
         if (chunk.type === 'usage' && chunk.usage) {
           usage = { ...(usage ?? {}), ...chunk.usage };
           if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
@@ -72,17 +73,20 @@ export function useChat() {
           useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, usage }));
         }
         if (chunk.type === 'done') {
+          batch.flush();
           useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
             ...message, status: 'complete', usage,
           }));
         }
       }
+      batch.flush();
       const finalMessage = useAppStore.getState().sessions.find((item) => item.id === session.id)?.messages
         .find((message) => message.id === assistantMessage.id);
       if (finalMessage?.status === 'streaming') {
         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete', usage }));
       }
     } catch (error) {
+      batch.flush();
       if (controller.signal.aborted) {
         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete' }));
       } else {
@@ -95,6 +99,7 @@ export function useChat() {
       }
     } finally {
       controllers.delete(session.id);
+      void flushSessionPersistence();
     }
   }, []);
 
