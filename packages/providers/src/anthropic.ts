@@ -1,6 +1,7 @@
 import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
 import { normalizeModelMetadata } from './modelMetadata';
+import { lastUserIndex, anthropicMessageContent } from './attachmentWire';
 import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class AnthropicProvider implements ProviderAdapter {
@@ -17,6 +18,8 @@ export class AnthropicProvider implements ProviderAdapter {
       for (const [key, value] of Object.entries(request.profile.customHeaders)) {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
+      const last = lastUserIndex(request.messages);
+      const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: anthropicMessageContent(message.content, request.attachments) } : message).filter(message => message.role !== 'system');
       const response = await providerFetch(`${request.profile.baseUrl.replace(/\/+$/, '')}/v1/messages`, {
         method: 'POST', headers,
         body: JSON.stringify({
@@ -24,7 +27,7 @@ export class AnthropicProvider implements ProviderAdapter {
           max_tokens: request.profile.maxTokens,
           temperature: request.profile.temperature,
           system: request.systemPrompt ?? undefined,
-          messages: request.messages.filter((message) => message.role !== 'system'),
+          messages,
           stream: true,
         }),
         signal: timed.signal,

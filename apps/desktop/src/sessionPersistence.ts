@@ -8,6 +8,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let pending = new Map<string, Session | null>();
 let inFlight = false;
 let degraded = false;
+let invalidLegacy = false;
 let onDegraded: (() => void) | undefined;
 
 function transactionDone(tx: IDBTransaction): Promise<void> {
@@ -52,13 +53,20 @@ export async function initializeSessionPersistence(notify: () => void): Promise<
   const legacy = loadSessions<Session>();
   latest = legacy;
   try {
+    const raw = localStorage.getItem(LEGACY_KEY);
+    if (raw !== null) {
+      const value: unknown = JSON.parse(raw);
+      if (!Array.isArray(value) || !value.every(item => item && typeof item.id === 'string' && Array.isArray(item.messages) && typeof item.updatedAt === 'number')) invalidLegacy = true;
+    }
+  } catch { invalidLegacy = true; }
+  if (invalidLegacy) { latest = []; onDegraded?.(); }
+  try {
     db = await openDatabase();
     db.onversionchange = () => { markDegraded(); persistFallback(); };
-    if (localStorage.getItem(LEGACY_KEY) !== null) {
+    if (!invalidLegacy && localStorage.getItem(LEGACY_KEY) !== null) {
       const tx = db.transaction('sessions', 'readwrite');
       const done = transactionDone(tx);
       const store = tx.objectStore('sessions');
-      store.clear();
       for (const session of legacy) store.put(session);
       await done;
       localStorage.removeItem(LEGACY_KEY);
@@ -68,6 +76,7 @@ export async function initializeSessionPersistence(notify: () => void): Promise<
   return latest;
 }
 function persistFallback() {
+  if (invalidLegacy) { onDegraded?.(); return; }
   try { saveSessions(latest); } catch { onDegraded?.(); }
 }
 export function queueSessionPersistence(next: Session[], previous: Session[]) {

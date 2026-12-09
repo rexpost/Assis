@@ -3,6 +3,7 @@ import { createProfile } from '@forge-ai/config';
 import { createSession, type Session, type ChatMessage, type RunMode } from '@forge-ai/core';
 import { loadSessions, loadSettings, saveSettings, type AppSettings } from '@forge-ai/storage';
 import { capabilities } from './capabilities';
+import { deleteAttachmentRecords } from './features/attachments/attachmentStore';
 import { initializeSessionPersistence, queueSessionPersistence, flushSessionPersistence } from './sessionPersistence';
 
 const initialProfile = createProfile('openai');
@@ -155,6 +156,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ sessions });
   },
   deleteSession(sessionId) {
+    const refs = get().sessions.find(session => session.id === sessionId)?.messages.flatMap(message => message.attachments ?? []) ?? [];
+    void deleteAttachmentRecords(refs).catch(() => undefined);
     let sessions = get().sessions.filter((session) => session.id !== sessionId);
     if (!sessions.length) {
       const profile = get().settings.profiles[0]!;

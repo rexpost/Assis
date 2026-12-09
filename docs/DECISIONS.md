@@ -57,3 +57,9 @@ All UI copy is keyed through i18next. Persian and English are the initial comple
 **Status:** Accepted
 
 ForgeAI does not include analytics, crash-reporting SDKs, advertising or a hosted account requirement. Any future opt-in diagnostics must be separately documented, disabled by default and scrub secrets and workspace contents.
+
+## ADR — Stage A: bounded presentation and user-selected attachments
+
+**Status:** Proposed; runtime verification pending.
+
+Use per-session IndexedDB records and debounced writes with legacy fallback, a virtual timeline and a sanitized Markdown worker. Keep model catalogs memory-only with bounded TTL, and require explicit model metadata before sending images. Only user-selected attachments are normalized locally and sent on the associated turn (or explicit retry); later requests omit their bytes. No native filesystem, shell or agent permissions are introduced. Browser/Android keys remain volatile pending a separate approved stage. The previous Android provider transport is intentionally unchanged.
