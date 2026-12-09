@@ -18,7 +18,7 @@ const runs = Number(flag('--runs', '5'));
 const cpuRate = Number(flag('--cpu', '4'));
 const baselinePath = flag('--compare', '');
 if (!Number.isInteger(runs) || runs < 1 || runs > 20 || !Number.isFinite(cpuRate) || cpuRate < 1 || cpuRate > 20) throw new Error('Invalid run count or CPU throttle');
-const fixtureId = 'forge-perf-v2';
+const fixtureId = 'forge-perf-v3';
 const expectedChunks = 160;
 const interval = 20;
 const budgets = { firstContentfulPaintMs: 1500, inputToNextPaintP95Ms: 50, targetFps: 60 };
@@ -57,6 +57,7 @@ const server = createServer(async (req, res) => {
       const payload = JSON.parse(body);
       if (payload.model !== 'perf-model' || payload.stream !== true) { res.writeHead(400).end(); return; }
       requests++;
+      console.log('MOCK accepted POST #' + requests);
       res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
       res.flushHeaders();
       let n = 0;
@@ -67,7 +68,10 @@ const server = createServer(async (req, res) => {
         const content = n === expectedChunks ? '\nPERF_STREAM_COMPLETE' : n % 8 === 0 ? '\n\n- synthetic item\n' : ' synthetic token';
         res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`);
       }, interval);
-      res.on('close', () => clearInterval(timer));
+      res.on('close', () => {
+        clearInterval(timer);
+        console.log('MOCK closed: chunks=' + n + ', ended=' + res.writableEnded);
+      });
       return;
     }
     if (pathname === '/v1/models') {
@@ -96,6 +100,12 @@ try {
         // Never allow accidental calls to a real provider or third-party host.
         await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
         const page = await context.newPage();
+        page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
+        page.on('requestfailed', r => console.error('REQUEST FAILED:', new URL(r.url()).pathname, r.failure()?.errorText));
+        page.on('response', r => {
+          if (new URL(r.url()).pathname === '/v1/chat/completions')
+            console.log('CHAT HTTP:', r.status());
+        });
         const cdp = await context.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
         await cdp.send('Network.enable');
@@ -146,8 +156,24 @@ try {
           state.frameId = requestAnimationFrame(tick);
         });
         const start = performance.now();
-        await page.locator('.composer-box .send-button').click();
-        await page.getByText('PERF_STREAM_COMPLETE', { exact: false }).last().waitFor({ state: 'visible', timeout: 120000 });
+        try {
+          await composer.focus();
+          await page.keyboard.press('Enter');
+          const result = await page.waitForFunction(() => {
+            const last = [...document.querySelectorAll('.message-assistant')].at(-1);
+            if (!last) return false;
+            const error = last.querySelector('.message-error');
+            if (error) return { error: error.innerText };
+            return last.innerText.includes('PERF_STREAM_COMPLETE') ? { complete: true } : false;
+          }, undefined, { timeout: 120000, polling: 250 });
+
+          const outcome = await result.jsonValue();
+          if (outcome.error)
+            throw Error('CHAT UI ERROR: ' + outcome.error);
+        } catch (error) {
+          console.error('STREAM FAILURE: mock POSTs=' + (requests - before));
+          throw error;
+        }
         // Ensure completion is visible in the UI, not just emitted by the fake endpoint.
         await page.locator('.composer-box .send-button:not(.stop-button)').waitFor({ state: 'visible', timeout: 15000 });
         const duration = performance.now() - start;

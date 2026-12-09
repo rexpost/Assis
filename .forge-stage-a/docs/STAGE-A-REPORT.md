@@ -33,3 +33,7 @@ No claim of a completed or working release until real CI and on-device/live-prov
 ## Benchmark correction
 
 Run 48250243414 failed during baseline keyboard automation. Replaced locator typing with individual keyboard events. Syntax and isolated Chromium test passed with 25/25 samples at 4x CPU throttle. Full repository benchmark remains unverified.
+
+## Run 48251612823
+
+Baseline typing passed; stream completion timed out. Added keyboard submission and HTTP diagnostics. Full benchmark and Stage A remain unverified.
