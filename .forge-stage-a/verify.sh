@@ -57,6 +57,7 @@ for stage in A1 A2 A3 A4; do
   STEP="$stage patch"
   git apply --check "$HERE/patches/$stage.patch"
   git apply "$HERE/patches/$stage.patch"
+  bash "$HERE/test-fixes.sh"
   STEP="$stage dependencies"
   if ! git diff --quiet -- apps/desktop/package.json; then
     npm install --package-lock-only --ignore-scripts --no-audit --no-fund
