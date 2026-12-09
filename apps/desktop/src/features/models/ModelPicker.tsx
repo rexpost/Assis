@@ -63,7 +63,7 @@ export function ModelPicker({ profile, sessionId, currentModel, onClose }: { pro
         <label className="form-field"><span>{t('searchModels')}</span><input value={query} onChange={event => setQuery(event.target.value)} /></label>
         <div role="status" className="muted">{busy ? t('fetchingModels') : status}</div>
       </div>
-      <div className="model-list" aria-label={t('profiles')}>
+      <div className="model-list" aria-label={t('fetchModels')}>
         {rows.map(model => <div key={model.id} className="model-option-row">
           <button className="model-option" onClick={() => choose(model.id)}><strong dir="ltr">{model.name}</strong><small dir="ltr">{model.id}</small><span>{model.contextLength ? t('modelContext', { count: model.contextLength }) : t('modelContextUnknown')} · {t(model.supportsVision === true ? 'visionYes' : model.supportsVision === false ? 'visionNo' : 'visionUnknown')} · {t(model.supportsTools === true ? 'toolsYes' : model.supportsTools === false ? 'toolsNo' : 'toolsUnknown')}</span>{model.id === currentModel && <span>{t('activeModel')}</span>}{recents.includes(model.id) && <span>{t('recentModel')}</span>}</button>
           <button className="icon-button" aria-label={t(favorites.includes(model.id) ? 'unfavoriteModel' : 'favoriteModel', { model: model.id })} aria-pressed={favorites.includes(model.id)} onClick={() => setPrefs({ recents, favorites: favorites.includes(model.id) ? favorites.filter(id => id !== model.id) : [...favorites, model.id].slice(-50) })}><Star size={18} fill={favorites.includes(model.id) ? 'currentColor' : 'none'} /></button>

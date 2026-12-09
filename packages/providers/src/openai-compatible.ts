@@ -1,6 +1,7 @@
 import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo, type ProviderKind } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
 import { normalizeModelMetadata } from './modelMetadata';
+import { lastUserIndex, openAIMessageContent } from './attachmentWire';
 import { providerFetch, assertOk, endpoint, mapFetchError, readSse, requestHeaders, timeoutSignal } from './http';
 
 export class OpenAICompatibleProvider implements ProviderAdapter {
@@ -9,13 +10,15 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
   async *streamChat(request: ChatRequest): AsyncGenerator<ChatDelta> {
     const timed = timeoutSignal(request.signal, request.profile.timeoutMs);
     try {
+      const last = lastUserIndex(request.messages);
+      const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: openAIMessageContent(message.content, request.attachments) } : message);
       const response = await providerFetch(endpoint(request.profile.baseUrl, '/chat/completions'), {
         method: 'POST', headers: requestHeaders(request.profile, request.apiKey),
         body: JSON.stringify({
           model: request.profile.model,
           messages: request.systemPrompt
-            ? [{ role: 'system', content: request.systemPrompt }, ...request.messages]
-            : request.messages,
+            ? [{ role: 'system', content: request.systemPrompt }, ...messages]
+            : messages,
           stream: true,
           stream_options: { include_usage: true },
           temperature: request.profile.temperature,

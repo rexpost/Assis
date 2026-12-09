@@ -431,3 +431,20 @@ input, textarea, select { color: var(--text); }
 .settings-model-list { max-height: 180px; overflow-y: auto; display: grid; gap: 4px; }
 .settings-model-list button { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .model-picker { height: 100%; max-height: 100%; } .model-picker button { min-height: 44px; } .model-picker-controls { padding: 8px 12px; } }
+
+/* A4: attachment preview and input controls. */
+.attachment-controls { padding: 6px 9px 0; display: grid; gap: 5px; }
+.attachment-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.attachment-chips { display: flex; gap: 6px; overflow-x: auto; max-height: 82px; }
+.attachment-chip { display: flex; gap: 6px; align-items: center; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 4px 6px; flex: 0 0 min(260px, 85%); min-width: 0; }
+.attachment-chip img { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; }
+.attachment-chip > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.attachment-chip strong, .attachment-chip small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+.attachment-chip small { color: var(--muted); }
+.attachment-controls p { font-size: 11px; margin: 0; }
+.attachment-message-list { display: flex; flex-wrap: wrap; gap: 5px; margin-block-end: 8px; }
+.attachment-message-list span { border: 1px solid var(--line); padding: 4px 8px; border-radius: 8px; max-width: 100%; overflow-wrap: anywhere; font-size: 12px; }
+@media (max-width: 760px) { .attachment-actions button, .attachment-chip button { min-height: 44px; } .attachment-controls { padding: 3px 6px; } }
+
+/* Allow the non-virtual welcome and demo surface to scroll independently. */
+.chat-scroll-area > .chat-content { height: 100%; overflow-y: auto; }

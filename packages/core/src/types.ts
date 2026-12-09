@@ -25,6 +25,21 @@ export interface TokenUsage {
   currency?: string;
 }
 
+export interface AttachmentRef {
+  id: string;
+  name: string;
+  kind: 'text' | 'image';
+  mime: string;
+  bytes: number;
+  estimatedTokens?: number;
+  truncated?: boolean;
+}
+
+/** Ephemeral request data, never persisted inside messages. */
+export type AttachmentInput =
+  | { kind: 'text'; name: string; text: string; truncated?: boolean }
+  | { kind: 'image'; name: string; mime: 'image/jpeg'; base64: string };
+
 export interface ChatMessage {
   id: string;
   role: MessageRole;
@@ -34,12 +49,14 @@ export interface ChatMessage {
   status?: 'streaming' | 'complete' | 'error';
   errorCode?: ProviderErrorCode;
   errorMessage?: string;
+  attachments?: AttachmentRef[];
 }
 
 export interface ChatRequest {
   profile: ProviderProfile;
   apiKey?: string;
   messages: Pick<ChatMessage, 'role' | 'content'>[];
+  attachments?: AttachmentInput[];
   signal?: AbortSignal;
   systemPrompt?: string;
 }
@@ -58,7 +75,9 @@ export type ProviderErrorCode =
   | 'invalid_request'
   | 'http_error'
   | 'malformed_response'
-  | 'unsupported';
+  | 'unsupported'
+  | 'vision_unsupported'
+  | 'attachment_unavailable';
 
 export class ProviderError extends Error {
   readonly code: ProviderErrorCode;

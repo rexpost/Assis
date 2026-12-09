@@ -41,3 +41,24 @@ Fixture: forge-perf-v3; 5 fresh contexts per language; CPU throttle 4x; Chromium
 All built JS: 719941 bytes raw; 229287 bytes gzip.
 
 Synthetic local response only. FPS is rAF cadence, not proof of compositor FPS. JS heap is not total process RSS. Physical Android metrics remain unverified.
+
+## Final A4 candidate
+
+# ForgeAI A1 performance audit
+
+Commit: 4ea50db7f0c139034408a6d931a72bc0b1e27657
+Fixture: forge-perf-v3; 5 fresh contexts per language; CPU throttle 4x; Chromium 159.0.8154.6; linux/x64.
+
+| Metric (median across runs) | English | Persian | Target |
+|---|---:|---:|---|
+| firstContentfulPaintMs | 396 | 396 | < 1500 ms |
+| composerReadyMs | 547.2 | 545.4 | record |
+| inputToNextPaintP95Ms | 31.1 | 31.9 | < 50 ms |
+| streamFps | 59.96 | 59.96 | 60 fps target |
+| streamFrameGapP95Ms | 16.8 | 16.7 | record |
+| jsHeapUsedBytes | 8269524 | 8091784 | record |
+| initialJsTransferBytes | 515573 | 515573 | record |
+
+All built JS: 1297777 bytes raw; 407768 bytes gzip.
+
+Synthetic local response only. FPS is rAF cadence, not proof of compositor FPS. JS heap is not total process RSS. Physical Android metrics remain unverified.
