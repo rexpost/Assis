@@ -1,0 +1,38 @@
+{
+  "name": "forge-ai",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "packageManager": "npm@10.9.2",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run tauri:dev -w @forge-ai/desktop",
+    "build": "npm run build:web -w @forge-ai/desktop",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "i18n:check": "node scripts/check-i18n.mjs",
+    "lint": "eslint . --ext .ts,.tsx,.js,.mjs",
+    "check": "npm run i18n:check && npm run lint && npm run typecheck && npm test && npm run build",
+    "cli": "tsx apps/cli/src/index.ts",
+    "build:desktop": "npm run tauri:build -w @forge-ai/desktop",
+    "test:e2e": "playwright test",
+    "app": "tsx apps/cli/src/index.ts",
+    "test:security": "node --test tests/security/*.test.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/node": "^22.10.2",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^2.1.8",
+    "tsx": "^4.19.2",
+    "@types/react": "^19.0.3",
+    "@playwright/test": "^1.49.1"
+  }
+}

@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forgeai-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bootstrap-lockfile:
+    name: Generate and commit npm and Cargo lockfiles when missing
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package*.json'
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2.9.3
+      - name: Generate and commit lockfiles if missing
+        shell: bash
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          if [ ! -f apps/desktop/src-tauri/Cargo.lock ]; then
+            cargo generate-lockfile --manifest-path apps/desktop/src-tauri/Cargo.toml
+          fi
+          git add package-lock.json apps/desktop/src-tauri/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "Lockfiles already exist; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: add dependency lockfiles"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+  quality:
+    name: Frontend and security checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package*.json'
+
+      - name: Set up Rust stable for Cargo cache
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2.9.3
+
+      - name: Generate temporary lockfile if this checkout predates bootstrap
+        if: hashFiles('package-lock.json') == ''
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Security policy tests
+        run: node --test tests/security/*.test.mjs
+
+      - name: Android build preparation tests
+        run: node --test tests/build/*.test.mjs
+
+      - name: i18n key parity
+        run: npm run i18n:check
+
+      - name: Vite build
+        run: npm run build

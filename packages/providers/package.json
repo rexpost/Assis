@@ -1,0 +1,13 @@
+{
+  "name": "@forge-ai/providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@forge-ai/core": "*",
+    "@tauri-apps/plugin-http": "2.10.0"
+  }
+}

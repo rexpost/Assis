@@ -1,0 +1,27 @@
+{
+  "identifier": "main-capability",
+  "description": "Main window capability. Native provider requests use the scoped Rust HTTP client; only HTTPS endpoints and loopback HTTP are permitted. No filesystem or shell plugins are granted.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://*"
+        },
+        {
+          "url": "http://localhost:*"
+        },
+        {
+          "url": "http://127.0.0.1:*"
+        },
+        {
+          "url": "http://[::1]:*"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+export type ProviderKind = 'openai-compatible' | 'anthropic' | 'gemini' | 'ollama';
+export type RunMode = 'chat-only' | 'local' | 'remote';
+export type PermissionMode = 'plan' | 'ask' | 'auto-edit' | 'auto-all';
+export type MessageRole = 'system' | 'user' | 'assistant';
+
+export interface ProviderProfile {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  baseUrl: string;
+  model: string;
+  secretRef?: string;
+  customHeaders: Record<string, string>;
+  temperature: number;
+  maxTokens: number;
+  reasoningEffort?: 'low' | 'medium' | 'high';
+  timeoutMs: number;
+}
+
+export interface TokenUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  cost?: number;
+  currency?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: MessageRole;
+  content: string;
+  createdAt: number;
+  usage?: TokenUsage;
+  status?: 'streaming' | 'complete' | 'error';
+  errorCode?: ProviderErrorCode;
+  errorMessage?: string;
+}
+
+export interface ChatRequest {
+  profile: ProviderProfile;
+  apiKey?: string;
+  messages: Pick<ChatMessage, 'role' | 'content'>[];
+  signal?: AbortSignal;
+  systemPrompt?: string;
+}
+
+export interface ChatDelta {
+  type: 'text' | 'usage' | 'done';
+  text?: string;
+  usage?: TokenUsage;
+}
+
+export type ProviderErrorCode =
+  | 'network'
+  | 'timeout'
+  | 'unauthorized'
+  | 'rate_limit'
+  | 'invalid_request'
+  | 'http_error'
+  | 'malformed_response'
+  | 'unsupported';
+
+export class ProviderError extends Error {
+  readonly code: ProviderErrorCode;
+  readonly status?: number;
+
+  constructor(code: ProviderErrorCode, message: string, status?: number) {
+    super(message);
+    this.name = 'ProviderError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  contextLength?: number;
+}

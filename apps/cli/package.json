@@ -1,0 +1,11 @@
+{
+  "name": "@forge-ai/cli",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@forge-ai/config": "*",
+    "@forge-ai/core": "*",
+    "@forge-ai/providers": "*"
+  }
+}
