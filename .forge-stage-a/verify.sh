@@ -26,6 +26,12 @@ STEP=baseline-docs
 cat docs/PHASE2-REPORT.md docs/ROADMAP.md
 STEP=baseline-dependencies
 npm ci --no-audit --no-fund
+STEP=baseline-streaming-fix
+git apply --include='apps/desktop/src/hooks/tokenBatch.ts' "$HERE/patches/A1.patch"
+python3 "$HERE/baseline-fix.py"
+git diff --check
+git diff > "$OUT/baseline-prerequisite.diff"
+printf '\nBaseline corrected with memoized messages and batched streaming before measurement.\n' >> "$REPORT"
 STEP=baseline-checks
 checks
 printf -- '- Base lint/typecheck/unit/i18n/build/security checks: passed.\n' >> "$REPORT"
@@ -40,6 +46,13 @@ const b=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(b.rows?.length !== 10 || !b.summary?.en || !b.summary?.fa || Object.values(b.summary).some(row=>Object.values(row).some(v=>typeof v!=='number'||!Number.isFinite(v)))) throw Error('Missing valid baseline metrics');
 JS
 printf -- '- Baseline benchmark: completed; see baseline.json and baseline.md.\n' >> "$REPORT"
+STEP=restore-original-before-A1
+git restore --source="$BASE" -- \
+  apps/desktop/src/features/chat/ChatView.tsx \
+  apps/desktop/src/features/chat/ChatMessageItem.tsx \
+  apps/desktop/src/hooks/useChat.ts
+rm -f apps/desktop/src/hooks/tokenBatch.ts
+
 for stage in A1 A2 A3 A4; do
   STEP="$stage patch"
   git apply --check "$HERE/patches/$stage.patch"
