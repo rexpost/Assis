@@ -1,5 +1,6 @@
 import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo, type ProviderKind } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
+import { normalizeModelMetadata } from './modelMetadata';
 import { providerFetch, assertOk, endpoint, mapFetchError, readSse, requestHeaders, timeoutSignal } from './http';
 
 export class OpenAICompatibleProvider implements ProviderAdapter {
@@ -56,10 +57,9 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
         headers: requestHeaders(profile, apiKey), signal: timed.signal,
       });
       await assertOk(response);
-      const data = await response.json() as { data?: Array<{ id?: string; name?: string; context_length?: number }> };
-      return (data.data ?? []).filter((model) => model.id).map((model) => ({
-        id: model.id!, name: model.name ?? model.id!, contextLength: model.context_length,
-      }));
+      const data = await response.json() as { data?: unknown[] };
+      if (!Array.isArray(data.data)) throw new ProviderError('malformed_response', 'Model list response is not an array');
+      return data.data.map(model => normalizeModelMetadata(model, 'openai-compatible')).filter((model): model is ModelInfo => Boolean(model));
     } catch (error) { mapFetchError(error, timed.signal); }
     finally { timed.dispose(); }
   }

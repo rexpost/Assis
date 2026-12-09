@@ -79,7 +79,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const profiles = exists ? current.profiles.map((item) => item.id === profile.id ? profile : item) : [...current.profiles, profile];
     const settings = { ...current, profiles, activeProfileId: exists ? current.activeProfileId : profile.id };
     const activeSessionId = get().activeSessionId;
-    const sessions = get().sessions.map((session) => session.id === activeSessionId && (!exists || session.profileId === profile.id) ? { ...session, profileId: profile.id } : session);
+    const sessions = get().sessions.map((session) => session.id === activeSessionId && (!exists || session.profileId === profile.id) ? { ...session, profileId: profile.id, modelOverride: session.profileId === profile.id ? session.modelOverride : undefined } : session);
     saveSettings(settings);
     queueSessionPersistence(sessions, get().sessions);
     set({ settings, sessions });
@@ -90,7 +90,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const profiles = current.profiles.filter((item) => item.id !== profileId);
     const activeProfileId = current.activeProfileId === profileId ? profiles[0]!.id : current.activeProfileId;
     const settings = { ...current, profiles, activeProfileId, defaultProfileId: current.defaultProfileId === profileId ? profiles[0]!.id : current.defaultProfileId };
-    const sessions = get().sessions.map((session) => session.profileId === profileId ? { ...session, profileId: activeProfileId } : session);
+    const sessions = get().sessions.map((session) => session.profileId === profileId ? { ...session, profileId: activeProfileId, modelOverride: undefined } : session);
     saveSettings(settings);
     queueSessionPersistence(sessions, get().sessions);
     set({ settings, sessions });
@@ -99,7 +99,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const settings = { ...get().settings, activeProfileId: profileId };
     saveSettings(settings);
     const activeSessionId = get().activeSessionId;
-    const sessions = get().sessions.map((session) => session.id === activeSessionId ? { ...session, profileId, updatedAt: Date.now() } : session);
+    const sessions = get().sessions.map((session) => session.id === activeSessionId ? { ...session, profileId, modelOverride: session.profileId === profileId ? session.modelOverride : undefined, updatedAt: Date.now() } : session);
     queueSessionPersistence(sessions, get().sessions);
     set({ settings, sessions });
   },

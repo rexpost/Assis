@@ -1,5 +1,6 @@
-import type { ChatDelta, ChatRequest, ModelInfo } from '@forge-ai/core';
+import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
+import { normalizeModelMetadata } from './modelMetadata';
 import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class AnthropicProvider implements ProviderAdapter {
@@ -58,8 +59,9 @@ export class AnthropicProvider implements ProviderAdapter {
       }
       const response = await providerFetch(`${profile.baseUrl.replace(/\/+$/, '')}/v1/models`, { headers, signal: timed.signal });
       await assertOk(response);
-      const data = await response.json() as { data?: Array<{ id: string; display_name?: string }> };
-      return (data.data ?? []).map((model) => ({ id: model.id, name: model.display_name ?? model.id }));
+      const data = await response.json() as { data?: unknown[] };
+      if (!Array.isArray(data.data)) throw new ProviderError('malformed_response', 'Model list response is not an array');
+      return data.data.map(model => normalizeModelMetadata(model, 'anthropic')).filter((model): model is ModelInfo => Boolean(model));
     } catch (error) { mapFetchError(error, timed.signal); }
     finally { timed.dispose(); }
   }

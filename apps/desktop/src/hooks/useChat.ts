@@ -17,9 +17,10 @@ export function useChat() {
     const state = useAppStore.getState();
     const session = state.sessions.find((item) => item.id === state.activeSessionId);
     if (!session || controllers.has(session.id) || !content.trim()) return;
-    const profile = state.settings.profiles.find((item) => item.id === session.profileId)
+    const savedProfile = state.settings.profiles.find((item) => item.id === session.profileId)
       ?? state.settings.profiles.find((item) => item.id === state.settings.activeProfileId);
-    if (!profile) return;
+    if (!savedProfile) return;
+    const profile = session.modelOverride ? { ...savedProfile, model: session.modelOverride } : savedProfile;
 
     const normalized = content.trim();
     if (!existingUserMessage) {
