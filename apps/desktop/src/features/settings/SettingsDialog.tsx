@@ -58,6 +58,7 @@ export function SettingsDialog() {
   const mayDiscard = () => !busy && (!dirty || window.confirm(t('unsavedProfileConfirm')));
   const close = () => { if (mayDiscard()) setOpen(false); };
   const loadDraft = (profile: ProviderProfile) => {
+    setHasKey(false); setKeyLoading(Boolean(settings.profiles.some(item => item.id === profile.id) && profile.id !== draft.id));
     setDraft({ ...profile }); setHeadersText(JSON.stringify(profile.customHeaders, null, 2));
     setApiKey(''); setReplaceKey(false); setRemoveKey(false); setModels([]); setStatus(null);
   };
@@ -79,7 +80,7 @@ export function SettingsDialog() {
       if (apiKey.trim() && new URL(profile.baseUrl).protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(profile.baseUrl).hostname)) {
         setStatus({ kind: 'error', message: t('insecureKeyBlocked') }); return null;
       }
-      if (saved && !sameEndpoint(saved, profile) && hasKey && !apiKey.trim() && !removeKey) {
+      if (saved && !sameEndpoint(saved, profile) && (hasKey || Boolean(saved.secretRef)) && !apiKey.trim() && !removeKey) {
         setStatus({ kind: 'error', message: t('endpointKeyChange') }); return null;
       }
       if (replaceKey && !apiKey.trim()) { setStatus({ kind: 'error', message: t('apiKeyRequired') }); return null; }
@@ -91,6 +92,7 @@ export function SettingsDialog() {
   };
   const getKey = async (profile: ProviderProfile) => {
     const key = apiKey.trim() || (!removeKey && keyRef ? await secretStore.get(keyRef) : null) || undefined;
+    if (key && !apiKey.trim() && saved && !sameEndpoint(saved, profile)) throw new ProviderError('invalid_request', 'endpoint changed');
     if (key && new URL(profile.baseUrl).protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(profile.baseUrl).hostname)) throw new ProviderError('invalid_request', 'insecure endpoint');
     return key;
   };
@@ -117,7 +119,7 @@ export function SettingsDialog() {
         if (!controller.signal.aborted) setStatus({ kind: 'success', message: t('chatConnectionOk') });
       }
     } catch (error) { if (!controller.signal.aborted) setStatus({ kind: 'error', message: t(providerErrorKey(error, kind === 'models')) }); }
-    finally { operationLock.current = false; operation.current = null; setBusy(false); }
+    finally { if (controller.signal.aborted) setStatus(null); operationLock.current = false; operation.current = null; setBusy(false); }
   };
   const save = async () => {
     if (operationLock.current || keyLoading) return;
@@ -129,8 +131,8 @@ export function SettingsDialog() {
       else profile.secretRef = saved?.secretRef;
       modelCache.invalidate(profile.id);
       upsertProfile(profile);
-      setHasKey(Boolean(apiKey.trim()) || (!removeKey && hasKey));
       loadDraft(profile);
+      setHasKey(Boolean(apiKey.trim()) || (!removeKey && hasKey));
       setStatus({ kind: 'success', message: t(apiKey.trim() ? (secretStore.persistent ? 'apiKeyStored' : 'apiKeyMemoryOnly') : 'profileSaved') });
     } catch { setStatus({ kind: 'error', message: t('saveKeyFailed') }); }
     finally { setBusy(false); operationLock.current = false; }
@@ -179,7 +181,7 @@ export function SettingsDialog() {
               <label className="form-field"><span>{t('providerType')}</span><select value={draft.kind} onChange={event => { updateDraft('kind', event.target.value as ProviderProfile['kind']); updateDraft('reasoningEffort', undefined); }}><option value="openai-compatible">{t('providerOpenAI')}</option><option value="anthropic">{t('providerAnthropic')}</option><option value="gemini">{t('providerGemini')}</option><option value="ollama">{t('providerOllama')}</option></select></label>
               <label className="form-field full"><span>{t('baseUrl')}</span><input dir="ltr" value={draft.baseUrl} onChange={event => updateDraft('baseUrl', event.target.value)} /></label>
               <div className="form-field full"><span>{t('apiKey')}</span>
-                {hasKey && !replaceKey && !removeKey ? <div className="secret-input"><input dir="ltr" type="password" readOnly value="••••••••" aria-label={t('apiKey')} /><button type="button" onClick={() => setReplaceKey(true)}>{t('replaceKey')}</button><button type="button" onClick={() => setRemoveKey(true)}>{t('removeKey')}</button></div>
+                {(hasKey || Boolean(saved?.secretRef)) && !replaceKey && !removeKey ? <div className="secret-input"><input dir="ltr" type="password" readOnly value="••••••••" aria-label={t('apiKey')} /><button type="button" onClick={() => setReplaceKey(true)}>{t('replaceKey')}</button><button type="button" onClick={() => setRemoveKey(true)}>{t('removeKey')}</button></div>
                   : removeKey ? <div className="profile-actions"><span>{t('keyWillBeRemoved')}</span><button className="secondary-button" onClick={() => setRemoveKey(false)}>{t('cancel')}</button></div>
                   : <div className="secret-input"><input dir="ltr" aria-label={t('apiKey')} type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} autoComplete="new-password" placeholder={t('optional')} />{replaceKey && <button type="button" onClick={() => { setReplaceKey(false); setApiKey(''); }}>{t('cancel')}</button>}</div>}
                 <small>{secretStore.persistent ? t('apiKeyHint') : capabilities.isAndroid ? t('androidApiKeyHint') : t('keyStorageWarning')}</small>

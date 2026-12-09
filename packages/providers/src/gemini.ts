@@ -1,6 +1,7 @@
 import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
 import { normalizeModelMetadata } from './modelMetadata';
+import { lastUserIndex, geminiMessageParts } from './attachmentWire';
 import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class GeminiProvider implements ProviderAdapter {
@@ -16,10 +17,8 @@ export class GeminiProvider implements ProviderAdapter {
       for (const [key, value] of Object.entries(request.profile.customHeaders)) {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
-      const contents = request.messages.filter((message) => message.role !== 'system').map((message) => ({
-        role: message.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: message.content }],
-      }));
+      const last = lastUserIndex(request.messages);
+      const contents = request.messages.map((message, index) => ({ role: message.role, parts: geminiMessageParts(message.content, index === last ? request.attachments : undefined) })).filter(message => message.role !== 'system').map(message => ({ ...message, role: message.role === 'assistant' ? 'model' : 'user' }));
       const system = request.systemPrompt ?? request.messages.find((message) => message.role === 'system')?.content;
       const response = await providerFetch(url, {
         method: 'POST', headers,
