@@ -8,6 +8,8 @@ import { secretStore } from '../../services';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
 import { providerErrorKey } from './profileErrors';
+import { modelCache } from '../models/modelCache';
+import { fetchSavedModels } from '../models/modelService';
 
 function sameEndpoint(a: ProviderProfile, b: ProviderProfile) {
   return a.kind === b.kind && a.baseUrl.trim().replace(/\/+$/, '') === b.baseUrl.trim().replace(/\/+$/, '');
@@ -30,6 +32,7 @@ export function SettingsDialog() {
   const [replaceKey, setReplaceKey] = useState(false);
   const [removeKey, setRemoveKey] = useState(false);
   const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelQuery, setModelQuery] = useState('');
   const [status, setStatus] = useState<{ kind: 'success' | 'error' | 'busy'; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyLoading, setKeyLoading] = useState(true);
@@ -102,7 +105,7 @@ export function SettingsDialog() {
       if (controller.signal.aborted) return;
       const provider = getProvider(profile.kind);
       if (kind === 'models') {
-        const items = await provider.listModels(profile, key, controller.signal);
+        const items = saved && !dirty ? await fetchSavedModels(saved, true, controller.signal) : await provider.listModels(profile, key, controller.signal);
         if (!controller.signal.aborted) { setModels(items); setStatus({ kind: 'success', message: t('modelsFound', { count: items.length }) }); }
       } else {
         // Unlike GET /models, this verifies the selected model can generate text.
@@ -124,6 +127,7 @@ export function SettingsDialog() {
       if (apiKey.trim()) { profile.secretRef = `provider:${profile.id}`; await secretStore.set(profile.secretRef, apiKey.trim()); }
       else if (removeKey) { if (keyRef) await secretStore.delete(keyRef); profile.secretRef = undefined; }
       else profile.secretRef = saved?.secretRef;
+      modelCache.invalidate(profile.id);
       upsertProfile(profile);
       setHasKey(Boolean(apiKey.trim()) || (!removeKey && hasKey));
       loadDraft(profile);
@@ -137,6 +141,7 @@ export function SettingsDialog() {
     operationLock.current = true; setBusy(true);
     try {
       if (keyRef) await secretStore.delete(keyRef);
+      modelCache.invalidate(saved.id);
       removeProfile(saved.id);
       const next = useAppStore.getState().settings.profiles[0]!; loadDraft(next);
     } catch { setStatus({ kind: 'error', message: t('keyDeleteFailed') }); }
@@ -180,6 +185,7 @@ export function SettingsDialog() {
                 <small>{secretStore.persistent ? t('apiKeyHint') : capabilities.isAndroid ? t('androidApiKeyHint') : t('keyStorageWarning')}</small>
               </div>
               <label className="form-field full"><span>{t('modelName')}</span><input dir="ltr" value={draft.model} onChange={event => updateDraft('model', event.target.value)} list="model-options" /><datalist id="model-options">{models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}</datalist></label>
+              {models.length > 0 && <div className="form-field full"><label>{t('searchModels')}<input value={modelQuery} onChange={event => setModelQuery(event.target.value)} /></label><div className="settings-model-list">{models.filter(model => `${model.id} ${model.name}`.toLowerCase().includes(modelQuery.toLowerCase())).map(model => <button key={model.id} className="secondary-button" dir="ltr" onClick={() => updateDraft('model', model.id)}>{model.name} · {model.id}</button>)}</div></div>}
               <label className="form-field"><span>{t('maxTokens')}</span><input dir="ltr" type="number" min="1" max="200000" value={draft.maxTokens} onChange={event => updateDraft('maxTokens', Number(event.target.value))} /></label>
               <label className="form-field"><span>{t('temperature')} · {draft.temperature.toFixed(1)}</span><input dir="ltr" type="range" min="0" max="2" step="0.1" value={draft.temperature} onChange={event => updateDraft('temperature', Number(event.target.value))} /></label>
               <label className="form-field"><span>{t('timeout')}</span><input dir="ltr" type="number" min="1" max="600" value={draft.timeoutMs / 1000} onChange={event => updateDraft('timeoutMs', Number(event.target.value) * 1000)} /></label>

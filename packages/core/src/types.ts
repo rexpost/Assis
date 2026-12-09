@@ -76,4 +76,6 @@ export interface ModelInfo {
   id: string;
   name: string;
   contextLength?: number;
+  supportsVision?: boolean;
+  supportsTools?: boolean;
 }
