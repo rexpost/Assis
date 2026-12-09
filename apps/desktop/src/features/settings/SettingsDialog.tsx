@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
@@ -11,6 +11,7 @@ import { capabilities } from '../../capabilities';
 import { providerErrorKey } from './profileErrors';
 import { modelCache } from '../models/modelCache';
 import { fetchSavedModels } from '../models/modelService';
+const MemoryDialog = lazy(() => import('../memory/MemoryDialog').then(module => ({ default: module.MemoryDialog })));
 
 const presetOrder = ['openai', 'anthropic', 'gemini', 'openrouter', 'ollama', 'custom'];
 
@@ -38,6 +39,7 @@ export function SettingsDialog() {
   const [modelQuery, setModelQuery] = useState('');
   const [status, setStatus] = useState<{ kind: 'success' | 'error' | 'busy'; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const [keyLoading, setKeyLoading] = useState(true);
   const operation = useRef<AbortController | null>(null);
   const operationLock = useRef(false);
@@ -229,6 +231,7 @@ export function SettingsDialog() {
                 {saved && <><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></>}
                 <p className="muted">{t('testConnectionHint')}</p>
                 <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('test')}>{t('testConnection')}</button>
+                <button className="secondary-button" type="button" onClick={() => setMemoryOpen(true)}>{t('memoryTitle')}</button>
                 <button className="secondary-button" type="button" onClick={() => { modelCache.clear(); setModels([]); void import('../chat/MarkdownBody').then(module => { module.clearMarkdownCache(); setStatus({ kind: 'success', message: t('cacheCleared') }); }); }}>{t('clearCache')}</button>
                 {saved && settings.profiles.length > 1 && <button className="danger-ghost" disabled={busy} onClick={() => void remove()}><Trash2 size={15} />{t('deleteProfile')}</button>}
                 {busy && operation.current && <button className="secondary-button" onClick={() => operation.current?.abort()}>{t('stop')}</button>}
@@ -243,5 +246,6 @@ export function SettingsDialog() {
         </div>
       </div>
     </section>
+    <Suspense fallback={null}>{memoryOpen && <MemoryDialog onClose={() => setMemoryOpen(false)} />}</Suspense>
   </div>;
 }

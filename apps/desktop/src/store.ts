@@ -27,6 +27,7 @@ interface AppState {
   demoActive: boolean;
   sidebarOpen: boolean;
   persistenceDegraded: boolean;
+  memoryProposal: string | null;
   setSettings: (settings: AppSettings) => void;
   patchSettings: (patch: Partial<AppSettings>) => void;
   upsertProfile: (profile: AppSettings['profiles'][number]) => void;
@@ -45,6 +46,8 @@ interface AppState {
   setOnboardingOpen: (open: boolean) => void;
   setDemoActive: (active: boolean) => void;
   setSidebarOpen: (open: boolean) => void;
+  setMemoryProposal: (proposal: string) => void;
+  clearMemoryProposal: () => void;
 }
 
 const loadedSettingsRaw = loadSettings(fallbackSettings);
@@ -71,6 +74,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   demoActive: false,
   sidebarOpen: false,
   persistenceDegraded: false,
+  memoryProposal: null,
   setSettings(settings) {
     saveSettings(settings);
     set({ settings });
@@ -181,6 +185,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setDemoActive(demoActive) { set({ demoActive }); },
   setSidebarOpen(sidebarOpen) { set({ sidebarOpen }); },
+  setMemoryProposal(memoryProposal) { set({ memoryProposal }); },
+  clearMemoryProposal() { set({ memoryProposal: null }); },
 }));
 
 /** Hydrate before the UI accepts input; abandoned streams cannot block a reopened chat. */

@@ -29,6 +29,7 @@ export interface AppSettings {
   defaultProfileId?: string;
   modelPreferences?: Record<string, { favorites: string[]; recents: string[] }>;
   conversation?: ConversationSettings;
+  memoryEnabled?: boolean;
   language: 'en' | 'fa';
   theme: 'system' | 'light' | 'dark';
   usePersianDigits: boolean;

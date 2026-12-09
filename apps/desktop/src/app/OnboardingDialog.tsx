@@ -5,6 +5,7 @@ import { createProfile, providerPresets, validateProfile } from '@forge-ai/confi
 import { getProvider } from '@forge-ai/providers';
 import type { ModelInfo, ProviderProfile } from '@forge-ai/core';
 import { secretStore } from '../services';
+import { enableMemoryStorage, memorySecureStorageAvailable } from '../features/memory/memoryStore';
 import { useAppStore } from '../store';
 
 const presetOrder = ['openai', 'anthropic', 'gemini', 'openrouter', 'ollama', 'custom'];
@@ -25,6 +26,7 @@ export function OnboardingDialog() {
   const [presetId, setPresetId] = useState(initialPreset);
   const [profile, setProfile] = useState<ProviderProfile>(() => ({ ...activeProfile, customHeaders: { ...activeProfile.customHeaders } }));
   const [apiKey, setApiKey] = useState('');
+  const [memoryOptIn, setMemoryOptIn] = useState(Boolean(settings.memoryEnabled && memorySecureStorageAvailable()));
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelQuery, setModelQuery] = useState('');
   const [selectedModel, setSelectedModel] = useState(activeProfile.model);
@@ -77,6 +79,10 @@ export function OnboardingDialog() {
       if (!model) { setStatus(t('invalidProfileFields')); return; }
       if (preset.requiresApiKey && !apiKey.trim() && !profile.secretRef) { setStep(2); setStatus(t('apiKeyRequired')); return; }
       const next = validateProfile({ ...profile, name: presetLabel(presetId), model });
+      if (memoryOptIn) {
+        await enableMemoryStorage();
+        useAppStore.getState().patchSettings({ memoryEnabled: true });
+      } else if (settings.memoryEnabled) useAppStore.getState().patchSettings({ memoryEnabled: false });
       if (apiKey.trim()) {
         next.secretRef = `provider:${next.id}`;
         await secretStore.set(next.secretRef, apiKey.trim());
@@ -86,7 +92,7 @@ export function OnboardingDialog() {
       state.setActiveProfile(next.id);
       setOpen(false);
     } catch (error) {
-      const key = error instanceof Error && error.message === 'INVALID_URL' ? 'invalidBaseUrl' : 'saveKeyFailed';
+      const key = error instanceof Error && error.message === 'INVALID_URL' ? 'invalidBaseUrl' : error instanceof Error && error.message === 'memorySecureStorageUnavailable' ? 'memorySecureStorageUnavailable' : 'saveKeyFailed';
       setStatus(t(key));
     }
   };
@@ -123,6 +129,7 @@ export function OnboardingDialog() {
           <label className="form-field onboarding-field"><span>{t('modelName')}</span><input data-testid="onboarding-model" dir="ltr" value={selectedModel} onChange={event => setSelectedModel(event.target.value)} /></label>
           <button className="secondary-button onboarding-fetch" type="button" data-testid="onboarding-fetch-models" disabled={busy} onClick={() => void fetchModels()}>{busy ? t('fetchingModels') : t('fetchModels')}</button>
           {models.length > 0 && <><label className="form-field onboarding-field"><span>{t('searchModels')}</span><input value={modelQuery} onChange={event => setModelQuery(event.target.value)} /></label><label className="form-field onboarding-field"><span>{t('chooseModel')}</span><select data-testid="onboarding-model-picker" dir="ltr" value={models.some(item => item.id === selectedModel) ? selectedModel : ''} onChange={event => setSelectedModel(event.target.value)}><option value="">{t('chooseModel')}</option>{models.filter(item => `${item.id} ${item.name}`.toLowerCase().includes(modelQuery.toLowerCase())).map(item => <option key={item.id} value={item.id}>{item.name} · {item.id}</option>)}</select></label></>}
+          {memorySecureStorageAvailable() ? <label className="check-setting onboarding-memory-optin"><input type="checkbox" checked={memoryOptIn} onChange={event => setMemoryOptIn(event.target.checked)} />{t('setupMemoryOptIn')}</label> : <p className="muted onboarding-help">{t('setupMemoryNote')}</p>}
           <div className="onboarding-navigation"><button className="secondary-button" type="button" onClick={() => { setStatus(''); setStep(2); }}><ChevronLeft size={16} />{t('setupBack')}</button><button className="primary-button" type="button" data-testid="onboarding-finish" disabled={!selectedModel.trim() || busy} onClick={() => void finish()}>{t('setupFinish')}</button></div>
         </>}
         {status && <p className="onboarding-status" role="status">{status}</p>}

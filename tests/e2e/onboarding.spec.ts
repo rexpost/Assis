@@ -79,3 +79,14 @@ test('chat starts with one clear next action and no unavailable run-mode control
   await expect(page.locator('.mode-select, .android-mode-notice, .suggestion-grid')).toHaveCount(0);
   await expect(page.getByText('Type below to start a chat with your selected model.')).toBeVisible();
 });
+
+test('memory stays disabled when an OS key store is unavailable', async ({ page }) => {
+  await prepareFirstRun(page, 'en');
+  await page.getByTestId('onboarding-demo').click();
+  await page.locator('.chat-topbar').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('details.settings-more > summary').click();
+  await page.getByRole('button', { name: 'Memory', exact: true }).click();
+  const memory = page.getByRole('dialog', { name: 'Memory' });
+  await expect(memory.getByText('Encrypted memory needs an operating-system key store.')).toBeVisible();
+  await expect(memory.getByRole('checkbox', { name: 'Enable memory' })).toBeDisabled();
+});
