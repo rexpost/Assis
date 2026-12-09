@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { getProvider } from '@forge-ai/providers';
+import { getProvider, safeProviderErrorDetail } from '@forge-ai/providers';
 import { ProviderError, type ChatMessage, type ProviderErrorCode } from '@forge-ai/core';
 import { secretStore } from '../services';
 import { useAppStore } from '../store';
@@ -87,8 +87,10 @@ export function useChat() {
         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete' }));
       } else {
         const code: ProviderErrorCode = error instanceof ProviderError ? error.code : 'network';
+        const statusDetail = error instanceof ProviderError && error.status ? `HTTP ${error.status}: ` : '';
+        const errorMessage = `${statusDetail}${safeProviderErrorDetail(error)}`.slice(0, 280);
         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
-          ...message, status: 'error', errorCode: code,
+          ...message, status: 'error', errorCode: code, errorMessage,
         }));
       }
     } finally {

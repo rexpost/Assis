@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, ShieldCheck, X, Trash2, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
-import { getProvider } from '@forge-ai/providers';
+import { getProvider, safeProviderErrorDetail } from '@forge-ai/providers';
 import { ProviderError, type ProviderProfile } from '@forge-ai/core';
 import { secretStore } from '../../services';
 import { useAppStore } from '../../store';
@@ -35,7 +35,7 @@ export function SettingsDialog() {
     setStatus(null);
     setIsNew(false);
     void secretStore.get(selectedProfile.secretRef ?? `provider:${selectedProfile.id}`).then((key) => {
-      if (key) setStatus({ kind: 'success', message: t('apiKeyStored') });
+      if (key) setStatus({ kind: 'success', message: secretStore.persistent ? t('apiKeyStored') : t('apiKeyMemoryOnly') });
     });
   }, [selectedId, selectedProfile, t]);
 
@@ -102,7 +102,7 @@ export function SettingsDialog() {
     }
     upsertProfile(profile);
     setSelectedId(profile.id);
-    setStatus({ kind: 'success', message: secretStore.persistent && apiKey.trim() ? t('apiKeyStored') : t('profileSaved') });
+    setStatus({ kind: 'success', message: apiKey.trim() ? (secretStore.persistent ? t('apiKeyStored') : t('apiKeyMemoryOnly')) : t('profileSaved') });
     setApiKey('');
     setIsNew(false);
   };
@@ -128,9 +128,11 @@ export function SettingsDialog() {
   };
 
   const providerErrorMessage = (error: unknown) => {
-    if (!(error instanceof ProviderError)) return t('connectionFailed');
+    const detail = safeProviderErrorDetail(error);
+    if (!(error instanceof ProviderError)) return detail ? `${t('connectionFailed')} — ${detail}` : t('connectionFailed');
     const keys: Record<string, string> = { network: 'errorNetwork', timeout: 'errorTimeout', unauthorized: 'errorUnauthorized', rate_limit: 'errorRateLimit', invalid_request: 'errorInvalidRequest', http_error: 'errorHttp', malformed_response: 'errorMalformed', unsupported: 'errorUnsupported' };
-    return t(keys[error.code] ?? 'connectionFailed');
+    const summary = t(keys[error.code] ?? 'connectionFailed');
+    return detail ? `${summary} — ${detail}` : summary;
   };
 
   const providerTypeLabel = (kind: ProviderProfile['kind']) => ({

@@ -12,6 +12,36 @@ export function endpoint(baseUrl: string, path: string, versionPrefix = '/v1'): 
   return `${base}${normalizedPath}`;
 }
 
+/**
+ * Use Tauri's Rust-backed HTTP client in native builds so provider requests are
+ * not blocked by WebView CORS. Browser preview keeps the standard fetch API.
+ */
+export async function providerFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const isAndroid =
+    typeof navigator !== 'undefined' &&
+    /android/i.test(navigator.userAgent);
+
+  if (isTauri && !isAndroid) {
+    const { fetch: nativeFetch } = await import('@tauri-apps/plugin-http');
+    return nativeFetch(input, init);
+  }
+  return globalThis.fetch(input, init);
+}
+
+/** Return a short diagnostic without exposing bearer tokens or API credentials. */
+export function safeProviderErrorDetail(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error ?? 'Unknown error');
+  return raw
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+    .replace(/\b(?:sk|pk)-[A-Za-z0-9_-]{12,}\b/gi, '[redacted]')
+    .replace(/([?&](?:api[_-]?key|apikey|token|access_token)=)[^&\s]+/gi, '$1[redacted]')
+    .replace(/((?:api[_-]?key|authorization|token|password|secret)\s*[:=]\s*)["']?[^"'\s,;]+/gi, '$1[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
 export function timeoutSignal(parent: AbortSignal | undefined, timeoutMs: number): {
   signal: AbortSignal;
   dispose: () => void;

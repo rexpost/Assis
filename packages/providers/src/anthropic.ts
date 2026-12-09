@@ -1,6 +1,6 @@
 import type { ChatDelta, ChatRequest, ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
-import { assertOk, mapFetchError, readSse, timeoutSignal } from './http';
+import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class AnthropicProvider implements ProviderAdapter {
   readonly kind = 'anthropic' as const;
@@ -16,7 +16,7 @@ export class AnthropicProvider implements ProviderAdapter {
       for (const [key, value] of Object.entries(request.profile.customHeaders)) {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
-      const response = await fetch(`${request.profile.baseUrl.replace(/\/+$/, '')}/v1/messages`, {
+      const response = await providerFetch(`${request.profile.baseUrl.replace(/\/+$/, '')}/v1/messages`, {
         method: 'POST', headers,
         body: JSON.stringify({
           model: request.profile.model,
@@ -56,7 +56,7 @@ export class AnthropicProvider implements ProviderAdapter {
       for (const [key, value] of Object.entries(profile.customHeaders)) {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
-      const response = await fetch(`${profile.baseUrl.replace(/\/+$/, '')}/v1/models`, { headers, signal: timed.signal });
+      const response = await providerFetch(`${profile.baseUrl.replace(/\/+$/, '')}/v1/models`, { headers, signal: timed.signal });
       await assertOk(response);
       const data = await response.json() as { data?: Array<{ id: string; display_name?: string }> };
       return (data.data ?? []).map((model) => ({ id: model.id, name: model.display_name ?? model.id }));

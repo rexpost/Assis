@@ -33,7 +33,7 @@ export function ChatMessageItem({ message, onRetry }: { message: ChatMessage; on
       <div className="message-content">
         <div className="message-author">{isUser ? t('you') : t('assistant')}</div>
         {message.status === 'error' ? (
-          <div className="message-error"><span>{t(errorKeys[message.errorCode ?? ''] ?? 'unknownError')}</span>{onRetry && <button onClick={onRetry}><RotateCcw size={14} />{t('retry')}</button>}</div>
+          <div className="message-error"><div className="message-error-copy"><span>{t(errorKeys[message.errorCode ?? ''] ?? 'unknownError')}</span>{message.errorMessage && <small dir="ltr">{message.errorMessage}</small>}</div>{onRetry && <button onClick={onRetry}><RotateCcw size={14} />{t('retry')}</button>}</div>
         ) : (
           <div className="markdown-body">
             {message.content ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={components}>{message.content}</ReactMarkdown> : message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /></span> : <span className="muted">{t('emptyResponse')}</span>}

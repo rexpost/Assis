@@ -88,7 +88,7 @@ Open **Settings → Add provider**, choose a preset, enter your API key, then us
 | Ollama | OpenAI-compatible endpoint | `http://localhost:11434/v1` |
 | Custom | OpenAI-compatible Chat Completions | User supplied |
 
-Provider requests are sent directly from the desktop webview in Phase 1. Some self-hosted endpoints may need CORS configuration. Custom headers are for non-secret metadata only; authentication secrets belong in the API key field. Plain HTTP endpoints are warned about in the settings UI. Do not expose a provider endpoint or API key on an untrusted network.
+Native Tauri builds use the Rust-backed HTTP client for provider requests, avoiding WebView CORS restrictions. Browser preview still uses browser fetch and may require CORS. HTTPS provider endpoints are supported; unencrypted HTTP is limited to loopback local-model endpoints. Custom headers are for non-secret metadata only; authentication secrets belong in the API key field. Do not expose a provider endpoint or API key on an untrusted network.
 
 ### CLI
 

@@ -12,7 +12,7 @@ The agent domain, session model, provider contracts, configuration and storage i
 
 **Status:** Accepted
 
-Tauri 2 provides native Windows, Linux and macOS packaging while keeping the interface in React/TypeScript. Rust is deliberately limited to privileged platform capabilities such as filesystem/process adapters and OS credential storage. Model requests are made by provider adapters in the webview in Phase 1; provider CORS behavior is therefore provider-dependent and documented as a limitation.
+Tauri 2 provides native Windows, Linux and macOS packaging while keeping the interface in React/TypeScript. Rust is deliberately limited to privileged platform capabilities such as filesystem/process adapters and OS credential storage. Native Tauri builds route provider requests through the Rust-backed HTTP plugin so Android/WebView CORS does not block custom provider endpoints. The plugin scope allows HTTPS providers and loopback HTTP for local model servers; browser preview retains standard fetch and remains subject to CORS.
 
 ## ADR-003 — Tauri 2 mobile for the first Android client
 
@@ -28,11 +28,11 @@ This decision does **not** imply unrestricted filesystem access. Android local m
 
 Provider profiles stored in localStorage contain a secret reference only. The desktop key is stored using the OS credential service through the Rust `keyring` crate. In browser preview, secrets are memory-only and the UI warns about that limitation. Logs and exports must never include API keys. Android will use Android Keystore-backed encryption in Phase 3/4.
 
-## ADR-005 — Direct provider requests in Phase 1
+## ADR-005 — Native HTTP transport for Tauri builds
 
-**Status:** Accepted with known limitation
+**Status:** Accepted
 
-Phase 1 sends HTTP requests from the desktop webview so the Rust side remains small and privileged code stays narrow. Some custom provider endpoints may reject webview CORS requests. A future optional local broker can be added if real-world provider testing demonstrates a need; it must not become a mandatory cloud dependency.
+Tauri builds use the Rust-backed HTTP plugin for provider requests. This avoids WebView CORS failures while preserving the standard browser fetch path for web preview. The HTTP plugin is restricted to HTTPS origins and loopback HTTP for local model servers; authorization headers are enabled only for provider requests. This is a local transport and does not introduce a hosted broker or cloud dependency.
 
 ## ADR-006 — Chat-only is the only executable mode in Phase 1
 
