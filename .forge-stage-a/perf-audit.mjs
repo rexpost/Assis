@@ -18,7 +18,7 @@ const runs = Number(flag('--runs', '5'));
 const cpuRate = Number(flag('--cpu', '4'));
 const baselinePath = flag('--compare', '');
 if (!Number.isInteger(runs) || runs < 1 || runs > 20 || !Number.isFinite(cpuRate) || cpuRate < 1 || cpuRate > 20) throw new Error('Invalid run count or CPU throttle');
-const fixtureId = 'forge-perf-v1';
+const fixtureId = 'forge-perf-v2';
 const expectedChunks = 160;
 const interval = 20;
 const budgets = { firstContentfulPaintMs: 1500, inputToNextPaintP95Ms: 50, targetFps: 60 };
@@ -122,9 +122,20 @@ try {
         await page.waitForFunction(dir => document.documentElement.dir === dir, language === 'fa' ? 'rtl' : 'ltr', { timeout: 15000 });
         await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
         const startup = await page.evaluate(() => ({ fcp: performance.getEntriesByName('first-contentful-paint')[0].startTime, ready: performance.now(), initialJsTransferBytes: performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname.endsWith('.js')).reduce((n,e) => n+e.transferSize,0) }));
-        await composer.click();
-        await composer.pressSequentially('benchmark synthetic input', { delay: 25 });
-        await page.waitForFunction(() => window.__forgePerf.input.length >= 25);
+        const sample = 'benchmark synthetic input';
+        console.log('Typing benchmark: ' + language + ' / ' + run);
+        await composer.focus({ timeout: 60000 });
+        await page.waitForFunction(() => document.activeElement === document.querySelector('.composer-box textarea'), undefined, { timeout: 15000 });
+        for (const [index, char] of [...sample].entries()) {
+          try {
+            await page.keyboard.press(char === ' ' ? 'Space' : char);
+            await page.waitForTimeout(25);
+          } catch (error) {
+            throw new Error('Keyboard dispatch failed at character ' + (index + 1), { cause: error });
+          }
+        }
+        await page.waitForFunction(n => window.__forgePerf.input.length >= n, sample.length, { timeout: 60000 });
+        if (await composer.inputValue() !== sample) throw new Error('Typing benchmark input mismatch');
         const input = await page.evaluate(() => window.__forgePerf.input);
         await composer.fill('Return a synthetic benchmark response.');
         const before = requests;

@@ -29,3 +29,7 @@ Base: `816d153f8cfd9fbaa415fdf83790af4a2779efe3` (`fix/android-native-network-rt
 ## Acceptance rule
 
 No claim of a completed or working release until real CI and on-device/live-provider acceptance pass. Do not weaken existing permission tests, relax performance budgets to make the gate green, or change Android transport merely to pass mocks. Only a fully successful automated verifier emits a candidate Git bundle. Physical tests remain separate and must be recorded before release.
+
+## Benchmark correction
+
+Run 48250243414 failed during baseline keyboard automation. Replaced locator typing with individual keyboard events. Syntax and isolated Chromium test passed with 25/25 samples at 4x CPU throttle. Full repository benchmark remains unverified.
