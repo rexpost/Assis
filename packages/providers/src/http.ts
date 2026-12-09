@@ -18,7 +18,11 @@ export function endpoint(baseUrl: string, path: string, versionPrefix = '/v1'): 
  */
 export async function providerFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-  if (isTauri) {
+  const isAndroid =
+    typeof navigator !== 'undefined' &&
+    /android/i.test(navigator.userAgent);
+
+  if (isTauri && !isAndroid) {
     const { fetch: nativeFetch } = await import('@tauri-apps/plugin-http');
     return nativeFetch(input, init);
   }
