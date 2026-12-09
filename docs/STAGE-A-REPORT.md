@@ -46,3 +46,4 @@ Baseline corrected with guarded language updates, memoized messages and batched 
 - Baseline benchmark: completed; see baseline.json and baseline.md.
 - A1: patch, lint/typecheck/unit/i18n/build/security and browser suite passed.
 - A1 synthetic performance regression gate: passed.
+- A2: patch, lint/typecheck/unit/i18n/build/security and browser suite passed.

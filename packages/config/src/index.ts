@@ -3,10 +3,10 @@ import type { ProviderKind, ProviderProfile } from '@forge-ai/core';
 
 export const providerProfileSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1),
+  name: z.string().trim().min(1).max(120),
   kind: z.enum(['openai-compatible', 'anthropic', 'gemini', 'ollama']),
-  baseUrl: z.string().url(),
-  model: z.string().min(1),
+  baseUrl: z.string().trim().url(),
+  model: z.string().trim().min(1).max(512),
   secretRef: z.string().optional(),
   customHeaders: z.record(z.string(), z.string()).default({}),
   temperature: z.number().min(0).max(2).default(0.7),
@@ -61,7 +61,10 @@ export function loadEnvironmentConfig(env: Record<string, string | undefined>) {
 
 export function validateProfile(profile: ProviderProfile): ProviderProfile {
   const parsed = providerProfileSchema.parse(profile);
+  const url = new URL(parsed.baseUrl);
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('INVALID_URL');
   const sensitiveHeader = Object.keys(parsed.customHeaders).some((key) => /(authorization|api[-_]?key|token|secret|password)/i.test(key));
   if (sensitiveHeader) throw new Error('SENSITIVE_HEADER');
+  try { new Headers(parsed.customHeaders); } catch { throw new Error('INVALID_HEADERS'); }
   return parsed;
 }
