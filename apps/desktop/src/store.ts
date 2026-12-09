@@ -30,6 +30,8 @@ interface AppState {
   upsertProfile: (profile: AppSettings['profiles'][number]) => void;
   removeProfile: (profileId: string) => void;
   setActiveProfile: (profileId: string) => void;
+  setDefaultProfile: (profileId: string) => void;
+  moveProfile: (profileId: string, offset: -1 | 1) => void;
   createNewSession: (mode?: RunMode) => void;
   setActiveSession: (sessionId: string) => void;
   updateSession: (sessionId: string, updater: (session: Session) => Session) => void;
@@ -75,7 +77,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const current = get().settings;
     const exists = current.profiles.some((item) => item.id === profile.id);
     const profiles = exists ? current.profiles.map((item) => item.id === profile.id ? profile : item) : [...current.profiles, profile];
-    const settings = { ...current, profiles, activeProfileId: profile.id };
+    const settings = { ...current, profiles, activeProfileId: exists ? current.activeProfileId : profile.id };
     const activeSessionId = get().activeSessionId;
     const sessions = get().sessions.map((session) => session.id === activeSessionId && (!exists || session.profileId === profile.id) ? { ...session, profileId: profile.id } : session);
     saveSettings(settings);
@@ -87,7 +89,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (current.profiles.length <= 1) return;
     const profiles = current.profiles.filter((item) => item.id !== profileId);
     const activeProfileId = current.activeProfileId === profileId ? profiles[0]!.id : current.activeProfileId;
-    const settings = { ...current, profiles, activeProfileId };
+    const settings = { ...current, profiles, activeProfileId, defaultProfileId: current.defaultProfileId === profileId ? profiles[0]!.id : current.defaultProfileId };
     const sessions = get().sessions.map((session) => session.profileId === profileId ? { ...session, profileId: activeProfileId } : session);
     saveSettings(settings);
     queueSessionPersistence(sessions, get().sessions);
@@ -101,13 +103,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     queueSessionPersistence(sessions, get().sessions);
     set({ settings, sessions });
   },
+  setDefaultProfile(profileId) {
+    if (!get().settings.profiles.some(profile => profile.id === profileId)) return;
+    get().patchSettings({ defaultProfileId: profileId });
+  },
+  moveProfile(profileId, offset) {
+    const profiles = [...get().settings.profiles];
+    const index = profiles.findIndex(profile => profile.id === profileId);
+    if (index < 0 || index + offset < 0 || index + offset >= profiles.length) return;
+    [profiles[index], profiles[index + offset]] = [profiles[index + offset]!, profiles[index]!];
+    get().patchSettings({ profiles });
+  },
   createNewSession(mode = 'chat-only') {
     const state = get();
-    const profile = state.settings.profiles.find((item) => item.id === state.settings.activeProfileId) ?? state.settings.profiles[0]!;
+    const profile = state.settings.profiles.find(item => item.id === state.settings.defaultProfileId) ?? state.settings.profiles.find((item) => item.id === state.settings.activeProfileId) ?? state.settings.profiles[0]!;
     const session = createSession(profile, capabilities.isAndroid ? capabilities.runMode : mode);
     const sessions = [session, ...state.sessions];
     queueSessionPersistence(sessions, get().sessions);
-    set({ sessions, activeSessionId: session.id, demoActive: false });
+    const settings = { ...state.settings, activeProfileId: profile.id };
+    saveSettings(settings);
+    set({ sessions, settings, activeSessionId: session.id, demoActive: false });
   },
   setActiveSession(sessionId) {
     const session = get().sessions.find((item) => item.id === sessionId);

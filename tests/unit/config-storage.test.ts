@@ -31,3 +31,14 @@ describe('secret store', () => {
     expect(await store.get('provider:test')).toBeNull();
   });
 });
+
+describe('stage A profile validation', () => {
+  it('rejects non-HTTP, embedded credentials and authentication headers', () => {
+    const base = createProfile('custom');
+    for (const baseUrl of ['file:///tmp/test', 'https://name:secret@example.test/v1', 'https://example.test/v1?api_key=secret']) {
+      expect(() => validateProfile({ ...base, baseUrl })).toThrow();
+    }
+    expect(() => validateProfile({ ...base, customHeaders: { Authorization: 'test' } })).toThrow('SENSITIVE_HEADER');
+    expect(() => validateProfile({ ...base, customHeaders: { 'bad header': 'test' } })).toThrow('INVALID_HEADERS');
+  });
+});

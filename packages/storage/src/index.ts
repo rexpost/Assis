@@ -6,6 +6,7 @@ const SESSIONS_KEY = 'forge-ai.sessions.v1';
 export interface AppSettings {
   profiles: ProviderProfile[];
   activeProfileId: string;
+  defaultProfileId?: string;
   language: 'en' | 'fa';
   theme: 'system' | 'light' | 'dark';
   usePersianDigits: boolean;
