@@ -1,17 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import type { ProviderKind } from '@forge-ai/core';
 import { Sidebar } from '../features/sessions/Sidebar';
 import { ChatView } from '../features/chat/ChatView';
-import { SettingsDialog } from '../features/settings/SettingsDialog';
-import { OnboardingDialog } from './OnboardingDialog';
+const SettingsDialog = lazy(() => import('../features/settings/SettingsDialog').then(module => ({ default: module.SettingsDialog })));
+const OnboardingDialog = lazy(() => import('./OnboardingDialog').then(module => ({ default: module.OnboardingDialog })));
 import { useAppStore } from '../store';
 import { loadNativeConfig } from '../services';
 
 export function App() {
   const { i18n, t } = useTranslation();
-  const settings = useAppStore((state) => state.settings);
+  const language = useAppStore(state => state.settings.language);
+  const theme = useAppStore(state => state.settings.theme);
+  const persistenceDegraded = useAppStore(state => state.persistenceDegraded);
   const settingsOpen = useAppStore((state) => state.settingsOpen);
   const onboardingOpen = useAppStore((state) => state.onboardingOpen);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
@@ -35,15 +37,15 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void i18n.changeLanguage(settings.language);
-    document.documentElement.lang = settings.language;
-    document.documentElement.dir = settings.language === 'fa' ? 'rtl' : 'ltr';
+    if (i18n.language !== language) void i18n.changeLanguage(language);
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
     document.title = t('appName');
-  }, [i18n, settings.language, t]);
+  }, [i18n, language, t]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = settings.theme;
-  }, [settings.theme]);
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   useEffect(() => {
     if (nativeConfigLoaded.current) return;
@@ -76,8 +78,8 @@ export function App() {
       <Sidebar />
       {sidebarOpen && <button className="mobile-sidebar-scrim" aria-label={t('close')} onClick={() => setSidebarOpen(false)} />}
       <ChatView />
-      {settingsOpen && <SettingsDialog />}
-      {onboardingOpen && <OnboardingDialog />}
+      {persistenceDegraded && <div className="persistence-notice" role="alert">{t('storageDegraded')}</div>}
+      <Suspense fallback={null}>{settingsOpen && <SettingsDialog />}{onboardingOpen && <OnboardingDialog />}</Suspense>
     </div>
   );
 }

@@ -180,5 +180,6 @@
   "androidChatOnlyNotice": "Android is currently Chat-only. Coding features, including workspace tools and the agent, are planned for a later phase. API keys are not Android Keystore-backed in this build; they stay in memory and are cleared when the app process exits.",
   "androidApiKeyHint": "Android secret storage is not enabled in this build. API keys are kept in memory only.",
   "androidKeyStorageWarning": "Security notice: API keys on Android are stored only in volatile memory and are cleared when the app process exits. They are not encrypted with Android Keystore in this build. Avoid saving long-lived or sensitive keys here.",
-  "apiKeyMemoryOnly": "The API key is kept in memory only and is cleared when the app exits; it is not stored in Android Keystore."
+  "apiKeyMemoryOnly": "The API key is kept in memory only and is cleared when the app exits; it is not stored in Android Keystore.",
+  "storageDegraded": "Conversation storage is in fallback mode. Recent changes may not survive an abrupt app shutdown."
 }

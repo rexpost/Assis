@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import { createProfile } from '@forge-ai/config';
 import { createSession, type Session, type ChatMessage, type RunMode } from '@forge-ai/core';
-import { loadSessions, loadSettings, saveSessions, saveSettings, type AppSettings } from '@forge-ai/storage';
+import { loadSessions, loadSettings, saveSettings, type AppSettings } from '@forge-ai/storage';
 import { capabilities } from './capabilities';
+import { initializeSessionPersistence, queueSessionPersistence, flushSessionPersistence } from './sessionPersistence';
 
 const initialProfile = createProfile('openai');
 const fallbackSettings: AppSettings = {
@@ -23,6 +24,7 @@ interface AppState {
   onboardingOpen: boolean;
   demoActive: boolean;
   sidebarOpen: boolean;
+  persistenceDegraded: boolean;
   setSettings: (settings: AppSettings) => void;
   patchSettings: (patch: Partial<AppSettings>) => void;
   upsertProfile: (profile: AppSettings['profiles'][number]) => void;
@@ -59,6 +61,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   onboardingOpen: !localStorage.getItem('forge-ai.onboarding-complete'),
   demoActive: false,
   sidebarOpen: false,
+  persistenceDegraded: false,
   setSettings(settings) {
     saveSettings(settings);
     set({ settings });
@@ -76,7 +79,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const activeSessionId = get().activeSessionId;
     const sessions = get().sessions.map((session) => session.id === activeSessionId && (!exists || session.profileId === profile.id) ? { ...session, profileId: profile.id } : session);
     saveSettings(settings);
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     set({ settings, sessions });
   },
   removeProfile(profileId) {
@@ -87,7 +90,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const settings = { ...current, profiles, activeProfileId };
     const sessions = get().sessions.map((session) => session.profileId === profileId ? { ...session, profileId: activeProfileId } : session);
     saveSettings(settings);
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     set({ settings, sessions });
   },
   setActiveProfile(profileId) {
@@ -95,7 +98,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     saveSettings(settings);
     const activeSessionId = get().activeSessionId;
     const sessions = get().sessions.map((session) => session.id === activeSessionId ? { ...session, profileId, updatedAt: Date.now() } : session);
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     set({ settings, sessions });
   },
   createNewSession(mode = 'chat-only') {
@@ -103,7 +106,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const profile = state.settings.profiles.find((item) => item.id === state.settings.activeProfileId) ?? state.settings.profiles[0]!;
     const session = createSession(profile, capabilities.isAndroid ? capabilities.runMode : mode);
     const sessions = [session, ...state.sessions];
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     set({ sessions, activeSessionId: session.id, demoActive: false });
   },
   setActiveSession(sessionId) {
@@ -119,21 +122,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       const updated = updater(session);
       return capabilities.isAndroid ? { ...updated, mode: capabilities.runMode } : updated;
     });
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     set({ sessions });
   },
   appendMessage(sessionId, message) {
     const sessions = get().sessions.map((session) => session.id === sessionId
       ? { ...session, messages: [...session.messages, message], updatedAt: Date.now() }
       : session);
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     set({ sessions });
   },
   updateMessage(sessionId, messageId, updater) {
     const sessions = get().sessions.map((session) => session.id === sessionId
-      ? { ...session, messages: session.messages.map((message) => message.id === messageId ? updater(message) : message), updatedAt: Date.now() }
+      ? { ...session, messages: session.messages.map((message) => message.id === messageId ? updater(message) : message) }
       : session);
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     set({ sessions });
   },
   deleteSession(sessionId) {
@@ -142,7 +145,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const profile = get().settings.profiles[0]!;
       sessions = [createSession(profile)];
     }
-    saveSessions(sessions);
+    queueSessionPersistence(sessions, get().sessions);
     const activeSessionId = get().activeSessionId === sessionId ? sessions[0]!.id : get().activeSessionId;
     set({ sessions, activeSessionId });
   },
@@ -155,3 +158,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   setDemoActive(demoActive) { set({ demoActive }); },
   setSidebarOpen(sidebarOpen) { set({ sidebarOpen }); },
 }));
+
+/** Hydrate before the UI accepts input; abandoned streams cannot block a reopened chat. */
+export async function hydrateSessions() {
+  const persisted = await initializeSessionPersistence(() => useAppStore.setState({ persistenceDegraded: true }));
+  const state = useAppStore.getState();
+  const repaired = persisted.map(session => ({ ...session, mode: capabilities.isAndroid ? capabilities.runMode : session.mode, messages: session.messages.map(message => message.status === 'streaming' ? { ...message, status: 'error' as const, errorCode: 'network' as const } : message) }));
+  const sessions = repaired.length ? repaired : state.sessions;
+  useAppStore.setState({ sessions, activeSessionId: sessions[0]!.id });
+  queueSessionPersistence(sessions, persisted);
+  window.addEventListener('pagehide', () => { void flushSessionPersistence(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) void flushSessionPersistence(); });
+}

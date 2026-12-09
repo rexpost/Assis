@@ -1,16 +1,9 @@
-import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeHighlight from 'rehype-highlight';
+import { lazy, memo, Suspense } from 'react';
 import { Bot, RotateCcw, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage } from '@forge-ai/core';
 import { useAppStore } from '../../store';
-import { CodeBlock } from '../../components/CodeBlock';
-
-const components: Components = {
-  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-  a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
-};
+const MarkdownBody = lazy(() => import('./MarkdownBody').then(module => ({ default: module.MarkdownBody })));
 
 function formatCost(cost: number, currency?: string): string {
   if (currency && /^[A-Z]{3}$/.test(currency)) return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(cost);
@@ -23,7 +16,7 @@ const errorKeys: Record<string, string> = {
   malformed_response: 'errorMalformed', unsupported: 'errorUnsupported',
 };
 
-export function ChatMessageItem({ message, onRetry }: { message: ChatMessage; onRetry?: () => void }) {
+export const ChatMessageItem = memo(function ChatMessageItem({ message, onRetry }: { message: ChatMessage; onRetry?: () => void }) {
   const { t } = useTranslation();
   const usePersianDigits = useAppStore((state) => state.settings.usePersianDigits);
   const isUser = message.role === 'user';
@@ -32,15 +25,16 @@ export function ChatMessageItem({ message, onRetry }: { message: ChatMessage; on
       <div className={`message-avatar ${isUser ? 'avatar-user' : 'avatar-assistant'}`}>{isUser ? <User size={17} /> : <Bot size={17} />}</div>
       <div className="message-content">
         <div className="message-author">{isUser ? t('you') : t('assistant')}</div>
+        {message.status === 'error' && message.content && <div className="stream-text" dir="auto">{message.content}</div>}
         {message.status === 'error' ? (
           <div className="message-error"><div className="message-error-copy"><span>{t(errorKeys[message.errorCode ?? ''] ?? 'unknownError')}</span>{message.errorMessage && <small dir="ltr">{message.errorMessage}</small>}</div>{onRetry && <button onClick={onRetry}><RotateCcw size={14} />{t('retry')}</button>}</div>
         ) : (
           <div className="markdown-body">
-            {message.content ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={components}>{message.content}</ReactMarkdown> : message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /></span> : <span className="muted">{t('emptyResponse')}</span>}
+            {message.content ? message.status === 'streaming' ? <div className="stream-text" dir="auto">{message.content}</div> : <Suspense fallback={<div className="stream-text" dir="auto">{message.content}</div>}><MarkdownBody text={message.content} /></Suspense> : message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /></span> : <span className="muted">{t('emptyResponse')}</span>}
           </div>
         )}
         {message.usage && <div className="usage-line">{t('tokenUsage')}: {usePersianDigits ? new Intl.NumberFormat('fa-IR').format(message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0))) : (message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0)))} {t('tokenUnit')}{message.usage.cost !== undefined ? ` · ${t('cost')}: ${formatCost(message.usage.cost, message.usage.currency)}` : ''}</div>}
       </div>
     </article>
   );
-}
+});
