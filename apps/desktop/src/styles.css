@@ -408,3 +408,14 @@ input, textarea, select { color: var(--text); }
   .chat-content { overflow-y: auto; height: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
+
+/* A2: profile controls and credential editing. */
+.profile-row { display: flex; align-items: stretch; gap: 3px; min-width: 0; }
+.profile-row .profile-nav-item { flex: 1; min-width: 0; }
+.profile-row .icon-button { flex: 0 0 auto; }
+.profile-row .icon-button:disabled { opacity: .35; }
+.profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px 14px; }
+.profile-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.secret-input { flex-wrap: wrap; }
+.secret-input input { min-width: 0; flex: 1; }
+@media (max-width: 760px) { .profile-row { grid-column: 1/-1; } .profile-actions button, .secret-input button { min-height: 44px; } }
