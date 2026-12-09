@@ -16,3 +16,7 @@ v=apps/desktop/vite.config.ts
 if [ -f "$v" ] && grep -q fflate apps/desktop/package.json 2>/dev/null && ! grep -q optimizeDeps "$v"; then
   sed -i "/plugins:/a\  optimizeDeps: { include: ['fflate', 'saxes'] }," "$v"
 fi
+v=apps/desktop/vite.config.ts
+if [ -f "$v" ]; then
+  sed -i "s/include: \['fflate', 'saxes'\]/include: ['fflate', 'saxes', 'unified', 'remark-parse', 'remark-gfm', 'remark-rehype', 'rehype-sanitize']/" "$v"
+fi
