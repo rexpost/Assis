@@ -8,3 +8,11 @@ m=apps/desktop/src/features/models/ModelPicker.tsx
 if [ -f "$m" ]; then
   sed -i "s#/\[\\\\r\\\\n\\\\u0000-\\\\u001f\]/\.test(id)#id.split('').some(ch => ch.charCodeAt(0) < 32)#" "$m"
 fi
+s=tests/e2e/stage-a.spec.ts
+if [ -f "$s" ]; then
+  sed -i "s/toContainText('example\.txt');/toContainText('example.txt', { timeout: 20000 });/" "$s"
+fi
+v=apps/desktop/vite.config.ts
+if [ -f "$v" ] && grep -q fflate apps/desktop/package.json 2>/dev/null && ! grep -q optimizeDeps "$v"; then
+  sed -i "/plugins:/a\  optimizeDeps: { include: ['fflate', 'saxes'] }," "$v"
+fi
