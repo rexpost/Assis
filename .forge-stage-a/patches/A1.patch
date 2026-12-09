@@ -1,0 +1,899 @@
+From 927960e285c5e7c3c0078c11f72fa2c9cb613248 Mon Sep 17 00:00:00 2001
+From: ForgeAI local preparation <forgeai@localhost>
+Date: Wed, 9 Dec 2026 01:38:31 +0000
+Subject: [PATCH] feat(stage-a1): virtual chat, batched streaming and local
+ session storage
+
+---
+ apps/desktop/package.json                     |   8 +-
+ apps/desktop/src/app/App.tsx                  |  26 +++--
+ apps/desktop/src/components/CodeBlock.tsx     |  34 +++++-
+ .../src/features/chat/ChatMessageItem.tsx     |  18 +--
+ .../src/features/chat/ChatTimeline.tsx        |  13 +++
+ apps/desktop/src/features/chat/ChatView.tsx   |  24 ++--
+ .../src/features/chat/MarkdownBody.tsx        |  67 +++++++++++
+ .../src/features/chat/markdown.worker.ts      |  14 +++
+ .../desktop/src/features/sessions/Sidebar.tsx |  18 ++-
+ apps/desktop/src/hooks/tokenBatch.ts          |  31 ++++++
+ apps/desktop/src/hooks/useChat.ts             |  15 ++-
+ apps/desktop/src/main.tsx                     |   5 +-
+ apps/desktop/src/sessionPersistence.ts        | 104 ++++++++++++++++++
+ apps/desktop/src/store.ts                     |  35 ++++--
+ apps/desktop/src/styles.css                   |  29 +++++
+ packages/i18n/locales/en/translation.json     |   3 +-
+ packages/i18n/locales/fa/translation.json     |   3 +-
+ tests/unit/token-batch.test.ts                |  20 ++++
+ 18 files changed, 401 insertions(+), 66 deletions(-)
+ create mode 100644 apps/desktop/src/features/chat/ChatTimeline.tsx
+ create mode 100644 apps/desktop/src/features/chat/MarkdownBody.tsx
+ create mode 100644 apps/desktop/src/features/chat/markdown.worker.ts
+ create mode 100644 apps/desktop/src/hooks/tokenBatch.ts
+ create mode 100644 apps/desktop/src/sessionPersistence.ts
+ create mode 100644 tests/unit/token-batch.test.ts
+
+diff --git a/apps/desktop/package.json b/apps/desktop/package.json
+index f77d3b8..ec1d695 100644
+--- a/apps/desktop/package.json
++++ b/apps/desktop/package.json
+@@ -31,7 +31,13 @@
+     "zustand": "^5.0.2",
+     "zod": "^3.24.1",
+     "@forge-ai/i18n": "*",
+-    "highlight.js": "^11.11.1"
++    "highlight.js": "^11.11.1",
++    "react-virtuoso": "4.18.19",
++    "unified": "11.0.5",
++    "remark-parse": "11.0.0",
++    "remark-rehype": "11.1.2",
++    "rehype-sanitize": "6.0.0",
++    "hast-util-to-jsx-runtime": "2.3.6"
+   },
+   "devDependencies": {
+     "@types/react": "^19.0.3",
+diff --git a/apps/desktop/src/app/App.tsx b/apps/desktop/src/app/App.tsx
+index 92a1d7b..4756ff8 100644
+--- a/apps/desktop/src/app/App.tsx
++++ b/apps/desktop/src/app/App.tsx
+@@ -1,17 +1,19 @@
+-import { useEffect, useRef } from 'react';
++import { lazy, Suspense, useEffect, useRef } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
+ import type { ProviderKind } from '@forge-ai/core';
+ import { Sidebar } from '../features/sessions/Sidebar';
+ import { ChatView } from '../features/chat/ChatView';
+-import { SettingsDialog } from '../features/settings/SettingsDialog';
+-import { OnboardingDialog } from './OnboardingDialog';
++const SettingsDialog = lazy(() => import('../features/settings/SettingsDialog').then(module => ({ default: module.SettingsDialog })));
++const OnboardingDialog = lazy(() => import('./OnboardingDialog').then(module => ({ default: module.OnboardingDialog })));
+ import { useAppStore } from '../store';
+ import { loadNativeConfig } from '../services';
+ 
+ export function App() {
+   const { i18n, t } = useTranslation();
+-  const settings = useAppStore((state) => state.settings);
++  const language = useAppStore(state => state.settings.language);
++  const theme = useAppStore(state => state.settings.theme);
++  const persistenceDegraded = useAppStore(state => state.persistenceDegraded);
+   const settingsOpen = useAppStore((state) => state.settingsOpen);
+   const onboardingOpen = useAppStore((state) => state.onboardingOpen);
+   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
+@@ -35,15 +37,15 @@ export function App() {
+   }, []);
+ 
+   useEffect(() => {
+-    void i18n.changeLanguage(settings.language);
+-    document.documentElement.lang = settings.language;
+-    document.documentElement.dir = settings.language === 'fa' ? 'rtl' : 'ltr';
++    void i18n.changeLanguage(language);
++    document.documentElement.lang = language;
++    document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
+     document.title = t('appName');
+-  }, [i18n, settings.language, t]);
++  }, [i18n, language, t]);
+ 
+   useEffect(() => {
+-    document.documentElement.dataset.theme = settings.theme;
+-  }, [settings.theme]);
++    document.documentElement.dataset.theme = theme;
++  }, [theme]);
+ 
+   useEffect(() => {
+     if (nativeConfigLoaded.current) return;
+@@ -76,8 +78,8 @@ export function App() {
+       <Sidebar />
+       {sidebarOpen && <button className="mobile-sidebar-scrim" aria-label={t('close')} onClick={() => setSidebarOpen(false)} />}
+       <ChatView />
+-      {settingsOpen && <SettingsDialog />}
+-      {onboardingOpen && <OnboardingDialog />}
++      {persistenceDegraded && <div className="persistence-notice" role="alert">{t('storageDegraded')}</div>}
++      <Suspense fallback={null}>{settingsOpen && <SettingsDialog />}{onboardingOpen && <OnboardingDialog />}</Suspense>
+     </div>
+   );
+ }
+diff --git a/apps/desktop/src/components/CodeBlock.tsx b/apps/desktop/src/components/CodeBlock.tsx
+index 5723f4a..65d4478 100644
+--- a/apps/desktop/src/components/CodeBlock.tsx
++++ b/apps/desktop/src/components/CodeBlock.tsx
+@@ -1,4 +1,4 @@
+-import { useState, type ReactNode } from 'react';
++import { isValidElement, useEffect, useState, type ReactNode } from 'react';
+ import { Check, Copy } from 'lucide-react';
+ import { useTranslation } from 'react-i18next';
+ 
+@@ -9,9 +9,39 @@ function nodeText(node: ReactNode): string {
+   return '';
+ }
+ 
++const languageLoaders = {
++  javascript: () => import('highlight.js/lib/languages/javascript'),
++  typescript: () => import('highlight.js/lib/languages/typescript'),
++  python: () => import('highlight.js/lib/languages/python'),
++  json: () => import('highlight.js/lib/languages/json'),
++  bash: () => import('highlight.js/lib/languages/bash'),
++  rust: () => import('highlight.js/lib/languages/rust'),
++  xml: () => import('highlight.js/lib/languages/xml'),
++  css: () => import('highlight.js/lib/languages/css'),
++  sql: () => import('highlight.js/lib/languages/sql'),
++};
++const aliases: Record<string, string> = { js: 'javascript', ts: 'typescript', py: 'python', sh: 'bash', html: 'xml', rs: 'rust' };
++
+ export function CodeBlock({ children }: { children?: ReactNode }) {
+   const { t } = useTranslation();
+   const [copied, setCopied] = useState(false);
++  const code = nodeText(children);
++  const child = Array.isArray(children) ? children.find(isValidElement) : children;
++  const rawLanguage = isValidElement<{ className?: string }>(child) ? child.props.className?.match(/language-([\w-]+)/)?.[1] : undefined;
++  const language = rawLanguage ? aliases[rawLanguage] ?? rawLanguage : '';
++  const [highlighted, setHighlighted] = useState<{ code: string; language: string; html: string }>();
++  useEffect(() => {
++    let active = true;
++    const loader = languageLoaders[language as keyof typeof languageLoaders];
++    if (!loader || code.length > 20000) return;
++    void Promise.all([import('highlight.js/lib/core'), loader()]).then(([module, syntax]) => {
++      if (!active) return;
++      const hljs = module.default;
++      if (!hljs.getLanguage(language)) hljs.registerLanguage(language, syntax.default);
++      setHighlighted({ code, language, html: hljs.highlight(code, { language, ignoreIllegals: true }).value });
++    }).catch(() => undefined);
++    return () => { active = false; };
++  }, [code, language]);
+   const copy = async () => {
+     await navigator.clipboard.writeText(nodeText(children));
+     setCopied(true);
+@@ -20,7 +50,7 @@ export function CodeBlock({ children }: { children?: ReactNode }) {
+   return (
+     <div className="code-block-wrap" dir="ltr">
+       <div className="code-block-toolbar"><span>{t('codeLabel')}</span><button onClick={() => void copy()} aria-label={t('copy')}><>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? t('copied') : t('copy')}</></button></div>
+-      <pre>{children}</pre>
++      <pre>{highlighted?.code === code && highlighted.language === language ? <code className="hljs" dangerouslySetInnerHTML={{ __html: highlighted.html }} /> : children}</pre>
+     </div>
+   );
+ }
+diff --git a/apps/desktop/src/features/chat/ChatMessageItem.tsx b/apps/desktop/src/features/chat/ChatMessageItem.tsx
+index 1a85b2d..490bd2c 100644
+--- a/apps/desktop/src/features/chat/ChatMessageItem.tsx
++++ b/apps/desktop/src/features/chat/ChatMessageItem.tsx
+@@ -1,16 +1,9 @@
+-import ReactMarkdown, { type Components } from 'react-markdown';
+-import remarkGfm from 'remark-gfm';
+-import rehypeHighlight from 'rehype-highlight';
++import { lazy, memo, Suspense } from 'react';
+ import { Bot, RotateCcw, User } from 'lucide-react';
+ import { useTranslation } from 'react-i18next';
+ import type { ChatMessage } from '@forge-ai/core';
+ import { useAppStore } from '../../store';
+-import { CodeBlock } from '../../components/CodeBlock';
+-
+-const components: Components = {
+-  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+-  a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+-};
++const MarkdownBody = lazy(() => import('./MarkdownBody').then(module => ({ default: module.MarkdownBody })));
+ 
+ function formatCost(cost: number, currency?: string): string {
+   if (currency && /^[A-Z]{3}$/.test(currency)) return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(cost);
+@@ -23,7 +16,7 @@ const errorKeys: Record<string, string> = {
+   malformed_response: 'errorMalformed', unsupported: 'errorUnsupported',
+ };
+ 
+-export function ChatMessageItem({ message, onRetry }: { message: ChatMessage; onRetry?: () => void }) {
++export const ChatMessageItem = memo(function ChatMessageItem({ message, onRetry }: { message: ChatMessage; onRetry?: () => void }) {
+   const { t } = useTranslation();
+   const usePersianDigits = useAppStore((state) => state.settings.usePersianDigits);
+   const isUser = message.role === 'user';
+@@ -32,15 +25,16 @@ export function ChatMessageItem({ message, onRetry }: { message: ChatMessage; on
+       <div className={`message-avatar ${isUser ? 'avatar-user' : 'avatar-assistant'}`}>{isUser ? <User size={17} /> : <Bot size={17} />}</div>
+       <div className="message-content">
+         <div className="message-author">{isUser ? t('you') : t('assistant')}</div>
++        {message.status === 'error' && message.content && <div className="stream-text" dir="auto">{message.content}</div>}
+         {message.status === 'error' ? (
+           <div className="message-error"><div className="message-error-copy"><span>{t(errorKeys[message.errorCode ?? ''] ?? 'unknownError')}</span>{message.errorMessage && <small dir="ltr">{message.errorMessage}</small>}</div>{onRetry && <button onClick={onRetry}><RotateCcw size={14} />{t('retry')}</button>}</div>
+         ) : (
+           <div className="markdown-body">
+-            {message.content ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={components}>{message.content}</ReactMarkdown> : message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /></span> : <span className="muted">{t('emptyResponse')}</span>}
++            {message.content ? message.status === 'streaming' ? <div className="stream-text" dir="auto">{message.content}</div> : <Suspense fallback={<div className="stream-text" dir="auto">{message.content}</div>}><MarkdownBody text={message.content} /></Suspense> : message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /></span> : <span className="muted">{t('emptyResponse')}</span>}
+           </div>
+         )}
+         {message.usage && <div className="usage-line">{t('tokenUsage')}: {usePersianDigits ? new Intl.NumberFormat('fa-IR').format(message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0))) : (message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0)))} {t('tokenUnit')}{message.usage.cost !== undefined ? ` · ${t('cost')}: ${formatCost(message.usage.cost, message.usage.currency)}` : ''}</div>}
+       </div>
+     </article>
+   );
+-}
++});
+diff --git a/apps/desktop/src/features/chat/ChatTimeline.tsx b/apps/desktop/src/features/chat/ChatTimeline.tsx
+new file mode 100644
+index 0000000..6d3fe41
+--- /dev/null
++++ b/apps/desktop/src/features/chat/ChatTimeline.tsx
+@@ -0,0 +1,13 @@
++import { memo, useCallback, useRef } from 'react';
++import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
++import type { ChatMessage } from '@forge-ai/core';
++import { ChatMessageItem } from './ChatMessageItem';
++
++export const ChatTimeline = memo(function ChatTimeline({ messages, retry }: { messages: ChatMessage[]; retry: () => void }) {
++  const list = useRef<VirtuosoHandle>(null);
++  const atBottom = useRef(true);
++  const content = useCallback((_index: number, message: ChatMessage) => <div className="virtual-message"><ChatMessageItem message={message} onRetry={message.status === 'error' ? retry : undefined} /></div>, [retry]);
++  return <Virtuoso className="virtual-timeline" ref={list} data={messages} computeItemKey={(_index, message) => message.id} itemContent={content}
++    initialTopMostItemIndex={{ index: Math.max(0, messages.length - 1), align: 'end' }} followOutput="auto" atBottomThreshold={72}
++    atBottomStateChange={value => { atBottom.current = value; }} totalListHeightChanged={() => { if (atBottom.current) list.current?.autoscrollToBottom(); }} increaseViewportBy={200} />;
++});
+diff --git a/apps/desktop/src/features/chat/ChatView.tsx b/apps/desktop/src/features/chat/ChatView.tsx
+index c392fb9..3de11bc 100644
+--- a/apps/desktop/src/features/chat/ChatView.tsx
++++ b/apps/desktop/src/features/chat/ChatView.tsx
+@@ -1,9 +1,9 @@
+-import { useEffect, useMemo, useRef, useState } from 'react';
+-import { Bot, ChevronDown, Menu, Play, Send, Settings2, Square, Sparkles } from 'lucide-react';
++import { lazy, Suspense, useMemo, useState } from 'react';
++import { Bot, ChevronDown, Menu, MessageSquarePlus, Play, Send, Settings2, Square, Sparkles } from 'lucide-react';
+ import { useTranslation } from 'react-i18next';
+ import type { RunMode } from '@forge-ai/core';
+-import { ChatMessageItem } from './ChatMessageItem';
+-import { DemoPanel } from './DemoPanel';
++import { ChatTimeline } from './ChatTimeline';
++const DemoPanel = lazy(() => import('./DemoPanel').then(module => ({ default: module.DemoPanel })));
+ import { useAppStore } from '../../store';
+ import { useChat } from '../../hooks/useChat';
+ import { capabilities } from '../../capabilities';
+@@ -11,10 +11,10 @@ import { capabilities } from '../../capabilities';
+ export function ChatView() {
+   const { t } = useTranslation();
+   const [input, setInput] = useState('');
+-  const messagesEndRef = useRef<HTMLDivElement>(null);
+   const settings = useAppStore((state) => state.settings);
+   const session = useAppStore((state) => state.sessions.find((item) => item.id === state.activeSessionId));
+   const updateSession = useAppStore((state) => state.updateSession);
++  const createNewSession = useAppStore(state => state.createNewSession);
+   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen);
+   const setDemoActive = useAppStore((state) => state.setDemoActive);
+   const setSidebarOpen = useAppStore((state) => state.setSidebarOpen);
+@@ -24,8 +24,6 @@ export function ChatView() {
+   const isGenerating = Boolean(session?.messages.some((message) => message.role === 'assistant' && message.status === 'streaming'));
+   const hasMessages = Boolean(session?.messages.length);
+ 
+-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [session?.messages.length, session?.messages.at(-1)?.content, demoActive]);
+-
+   const submit = () => {
+     if (!input.trim() || isGenerating) return;
+     const content = input;
+@@ -49,7 +47,7 @@ export function ChatView() {
+   return (
+     <main className="chat-main">
+       <header className="chat-topbar">
+-        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setSidebarOpen(true)} aria-label={t('session')}><Menu size={18} /></button><div className="mobile-brand"><div className="brand-mark"><Bot size={18} /></div><strong>{t('appName')}</strong></div><div className="topbar-session-title">{session?.title ?? t('newChat')}</div></div>
++        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setSidebarOpen(true)} aria-label={t('session')}><Menu size={18} /></button><button className="icon-button topbar-new-chat" onClick={() => { createNewSession(); setInput(''); }} aria-label={t('newChat')} title={t('newChat')}><MessageSquarePlus size={19} /></button><div className="mobile-brand"><div className="brand-mark"><Bot size={18} /></div><strong>{t('appName')}</strong></div><div className="topbar-session-title">{session?.title ?? t('newChat')}</div></div>
+         <div className="topbar-controls">
+           <label className="topbar-select-wrap"><span>{t('provider')}</span><select value={activeProfile?.id ?? ''} onChange={(event) => changeProfile(event.target.value)} aria-label={t('provider')}>{settings.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><ChevronDown size={13} /></label>
+           <button className="topbar-model-button" onClick={() => setSettingsOpen(true)} aria-label={t('model')}><span>{t('model')}</span><strong>{activeProfile?.model ?? t('selectModel')}</strong><ChevronDown size={13} /></button>
+@@ -61,7 +59,7 @@ export function ChatView() {
+       </header>
+       {capabilities.isAndroid && <div className="android-mode-notice" role="status">{t('androidChatOnlyNotice')}</div>}
+       <div className="chat-scroll-area">
+-        <div className="chat-content">
++        {hasMessages && !demoActive && session ? <ChatTimeline key={session.id} messages={session.messages} retry={retry} /> : <div className="chat-content">
+           {!hasMessages && !demoActive && (
+             <div className="welcome-state">
+               <div className="welcome-icon"><Sparkles size={25} /></div>
+@@ -71,14 +69,12 @@ export function ChatView() {
+               <button className="demo-launch-button" onClick={() => setDemoActive(true)}><Play size={15} />{t('firstRunDemo')}</button>
+             </div>
+           )}
+-          {session?.messages.map((message) => <ChatMessageItem key={message.id} message={message} onRetry={message.status === 'error' ? retry : undefined} />)}
+-          {demoActive && <DemoPanel />}
+-          <div ref={messagesEndRef} />
+-        </div>
++          {demoActive && <Suspense fallback={null}><DemoPanel /></Suspense>}
++        </div>}
+       </div>
+       <div className="composer-area">
+         <div className="composer-box">
+-          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
++          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
+           <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={submit} disabled={!input.trim()} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
+         </div>
+         <div className="composer-disclaimer">{t('networkHint')}</div>
+diff --git a/apps/desktop/src/features/chat/MarkdownBody.tsx b/apps/desktop/src/features/chat/MarkdownBody.tsx
+new file mode 100644
+index 0000000..f6aa863
+--- /dev/null
++++ b/apps/desktop/src/features/chat/MarkdownBody.tsx
+@@ -0,0 +1,67 @@
++import { memo, useEffect, useMemo, useState } from 'react';
++import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
++import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
++import { CodeBlock } from '../../components/CodeBlock';
++
++type Tree = Parameters<typeof toJsxRuntime>[0];
++let worker: Worker | undefined;
++let nextId = 0;
++const inflight = new Map<number, (tree: Tree | null) => void>();
++const cache = new Map<string, Promise<Tree | null>>();
++let cachedChars = 0;
++function parseMarkdown(text: string): Promise<Tree | null> {
++  const existing = cache.get(text);
++  if (existing) { cache.delete(text); cache.set(text, existing); return existing; }
++  const parsed = new Promise<Tree | null>(resolve => {
++    if (text.length > 200_000 || typeof Worker === 'undefined') { resolve(null); return; }
++    try {
++      if (!worker) {
++        worker = new Worker(new URL('./markdown.worker.ts', import.meta.url), { type: 'module' });
++        worker.onmessage = (event: MessageEvent<{ id: number; tree?: Tree }>) => {
++          inflight.get(event.data.id)?.(event.data.tree ?? null);
++          inflight.delete(event.data.id);
++        };
++        worker.onerror = () => {
++          for (const finish of inflight.values()) finish(null);
++          inflight.clear(); worker?.terminate(); worker = undefined;
++        };
++      }
++      const id = ++nextId;
++      inflight.set(id, resolve);
++      worker.postMessage({ id, text });
++      setTimeout(() => { if (inflight.delete(id)) resolve(null); }, 10000);
++    } catch { resolve(null); }
++  });
++  if (text.length <= 200_000) {
++    cache.set(text, parsed); cachedChars += text.length;
++    while (cache.size > 128 || cachedChars > 1_000_000) {
++      const key = cache.keys().next().value;
++      if (key === undefined) break;
++      cache.delete(key); cachedChars -= key.length;
++    }
++  }
++  return parsed;
++}
++export const MarkdownBody = memo(function MarkdownBody({ text }: { text: string }) {
++  const [parsed, setParsed] = useState<{ text: string; tree: Tree | null }>();
++  useEffect(() => {
++    let active = true;
++    void parseMarkdown(text).then(tree => { if (active) setParsed({ text, tree }); });
++    return () => { active = false; };
++  }, [text]);
++  const rendered = useMemo(() => {
++    if (parsed?.text !== text || !parsed.tree) return null;
++    try {
++      return toJsxRuntime(parsed.tree, {
++        Fragment, jsx, jsxs,
++        components: {
++          pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
++          a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
++          // Model-supplied image links must not cause invisible external requests.
++          img: ({ alt }) => <span>{alt}</span>,
++        },
++      });
++    } catch { return null; }
++  }, [parsed, text]);
++  return rendered ?? <div className="stream-text" dir="auto">{text}</div>;
++});
+diff --git a/apps/desktop/src/features/chat/markdown.worker.ts b/apps/desktop/src/features/chat/markdown.worker.ts
+new file mode 100644
+index 0000000..a92a809
+--- /dev/null
++++ b/apps/desktop/src/features/chat/markdown.worker.ts
+@@ -0,0 +1,14 @@
++import { unified } from 'unified';
++import remarkParse from 'remark-parse';
++import remarkGfm from 'remark-gfm';
++import remarkRehype from 'remark-rehype';
++import rehypeSanitize from 'rehype-sanitize';
++
++const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype).use(rehypeSanitize);
++self.addEventListener('message', async (event: MessageEvent<{ id: number; text: string }>) => {
++  const { id, text } = event.data;
++  try {
++    const tree = await processor.run(processor.parse(text));
++    self.postMessage({ id, tree });
++  } catch { self.postMessage({ id, error: true }); }
++});
+diff --git a/apps/desktop/src/features/sessions/Sidebar.tsx b/apps/desktop/src/features/sessions/Sidebar.tsx
+index 9efd595..54f7d7d 100644
+--- a/apps/desktop/src/features/sessions/Sidebar.tsx
++++ b/apps/desktop/src/features/sessions/Sidebar.tsx
+@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
+ import { Bot, Download, MessageSquarePlus, Pin, Search, Settings2, Trash2, Check, X, Pencil } from 'lucide-react';
+ import { useTranslation } from 'react-i18next';
+ import { useAppStore } from '../../store';
++import { useShallow } from 'zustand/react/shallow';
+ 
+ function downloadFile(filename: string, content: string, type: string) {
+   const blob = new Blob([content], { type });
+@@ -15,7 +16,11 @@ function downloadFile(filename: string, content: string, type: string) {
+ 
+ export function Sidebar() {
+   const { t } = useTranslation();
+-  const sessions = useAppStore((state) => state.sessions);
++  const summaries = useAppStore(useShallow(state => {
++    const query = state.searchQuery.trim().toLowerCase();
++    return state.sessions.filter(session => !query || session.title.toLowerCase().includes(query) || session.messages.some(message => message.content.toLowerCase().includes(query)))
++      .map(session => JSON.stringify([session.id, session.title, session.pinned, session.updatedAt, session.messages.length]));
++  }));
+   const activeSessionId = useAppStore((state) => state.activeSessionId);
+   const searchQuery = useAppStore((state) => state.searchQuery);
+   const setSearchQuery = useAppStore((state) => state.setSearchQuery);
+@@ -29,12 +34,13 @@ export function Sidebar() {
+   const [renamingId, setRenamingId] = useState<string | null>(null);
+   const [renameValue, setRenameValue] = useState('');
+ 
+-  const filtered = useMemo(() => sessions
+-    .filter((session) => session.title.toLowerCase().includes(searchQuery.toLowerCase()) || session.messages.some((message) => message.content.toLowerCase().includes(searchQuery.toLowerCase())))
+-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt), [sessions, searchQuery]);
++  const filtered = useMemo(() => summaries.map(value => {
++    const [id, title, pinned, updatedAt, count] = JSON.parse(value) as [string, string, boolean, number, number];
++    return { id, title, pinned, updatedAt, count };
++  }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt), [summaries]);
+ 
+   const exportSession = (sessionId: string, format: 'md' | 'json') => {
+-    const session = sessions.find((item) => item.id === sessionId);
++    const session = useAppStore.getState().sessions.find((item) => item.id === sessionId);
+     if (!session) return;
+     if (format === 'json') downloadFile(`${session.title || 'forge-ai-chat'}.json`, JSON.stringify(session, null, 2), 'application/json');
+     else {
+@@ -62,7 +68,7 @@ export function Sidebar() {
+               <div className="rename-row"><input autoFocus value={renameValue} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') finishRename(); if (event.key === 'Escape') setRenamingId(null); }} /><button onClick={finishRename} aria-label={t('save')}><Check size={14} /></button><button onClick={() => setRenamingId(null)} aria-label={t('cancel')}><X size={14} /></button></div>
+             ) : (
+               <>
+-                <button className="session-open" onClick={() => { setActiveSession(session.id); setSidebarOpen(false); }}><MessageSquarePlus size={15} /><span className="session-open-copy"><strong>{session.title || t('untitled')}</strong><small>{t('messageCount', { count: session.messages.length })}</small></span>{session.pinned && <Pin size={12} className="pinned-icon" />}</button>
++                <button className="session-open" onClick={() => { setActiveSession(session.id); setSidebarOpen(false); }}><MessageSquarePlus size={15} /><span className="session-open-copy"><strong>{session.title || t('untitled')}</strong><small>{t('messageCount', { count: session.count })}</small></span>{session.pinned && <Pin size={12} className="pinned-icon" />}</button>
+                 <div className="session-actions">
+                   <button title={session.pinned ? t('unpin') : t('pin')} aria-label={session.pinned ? t('unpin') : t('pin')} onClick={() => updateSession(session.id, (item) => ({ ...item, pinned: !item.pinned }))}><Pin size={13} /></button>
+                   <button title={t('rename')} aria-label={t('rename')} onClick={() => beginRename(session.id, session.title)}><Pencil size={13} /></button>
+diff --git a/apps/desktop/src/hooks/tokenBatch.ts b/apps/desktop/src/hooks/tokenBatch.ts
+new file mode 100644
+index 0000000..c054c37
+--- /dev/null
++++ b/apps/desktop/src/hooks/tokenBatch.ts
+@@ -0,0 +1,31 @@
++/** Accumulate text and flush no more often than one animation frame after 50 ms.
++ * Completion, abort and error explicitly flush the remaining text. */
++export function createTokenBatch(flushText: (text: string) => void, interval = 50) {
++  let pending = '';
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  let frame: number | undefined;
++  const flush = () => {
++    if (timer !== undefined) clearTimeout(timer);
++    if (frame !== undefined && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
++    timer = undefined;
++    frame = undefined;
++    const text = pending;
++    pending = '';
++    if (text) flushText(text);
++  };
++  return {
++    push(text: string) {
++      pending += text;
++      if (timer !== undefined || frame !== undefined) return;
++      timer = setTimeout(() => {
++        timer = undefined;
++        if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
++          frame = requestAnimationFrame(flush);
++          // Do not strand text if visibility changes before the frame.
++          timer = setTimeout(flush, 100);
++        } else flush();
++      }, interval);
++    },
++    flush,
++  };
++}
+diff --git a/apps/desktop/src/hooks/useChat.ts b/apps/desktop/src/hooks/useChat.ts
+index 159e348..961ea6e 100644
+--- a/apps/desktop/src/hooks/useChat.ts
++++ b/apps/desktop/src/hooks/useChat.ts
+@@ -3,6 +3,8 @@ import { getProvider, safeProviderErrorDetail } from '@forge-ai/providers';
+ import { ProviderError, type ChatMessage, type ProviderErrorCode } from '@forge-ai/core';
+ import { secretStore } from '../services';
+ import { useAppStore } from '../store';
++import { createTokenBatch } from './tokenBatch';
++import { flushSessionPersistence } from '../sessionPersistence';
+ 
+ const controllers = new Map<string, AbortController>();
+ 
+@@ -37,6 +39,9 @@ export function useChat() {
+     const controller = new AbortController();
+     controllers.set(session.id, controller);
+ 
++    const batch = createTokenBatch(text => {
++      useAppStore.getState().updateMessage(session.id, assistantMessage.id, message => ({ ...message, content: message.content + text }));
++    });
+     try {
+       const apiKey = profile.secretRef ? await secretStore.get(profile.secretRef) : null;
+       const language = useAppStore.getState().settings.language;
+@@ -59,11 +64,7 @@ export function useChat() {
+           replyLanguage,
+         ].filter(Boolean).join(' '),
+       })) {
+-        if (chunk.type === 'text' && chunk.text) {
+-          useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
+-            ...message, content: message.content + chunk.text, status: 'streaming',
+-          }));
+-        }
++        if (chunk.type === 'text' && chunk.text) batch.push(chunk.text);
+         if (chunk.type === 'usage' && chunk.usage) {
+           usage = { ...(usage ?? {}), ...chunk.usage };
+           if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
+@@ -72,17 +73,20 @@ export function useChat() {
+           useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, usage }));
+         }
+         if (chunk.type === 'done') {
++          batch.flush();
+           useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({
+             ...message, status: 'complete', usage,
+           }));
+         }
+       }
++      batch.flush();
+       const finalMessage = useAppStore.getState().sessions.find((item) => item.id === session.id)?.messages
+         .find((message) => message.id === assistantMessage.id);
+       if (finalMessage?.status === 'streaming') {
+         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete', usage }));
+       }
+     } catch (error) {
++      batch.flush();
+       if (controller.signal.aborted) {
+         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete' }));
+       } else {
+@@ -95,6 +99,7 @@ export function useChat() {
+       }
+     } finally {
+       controllers.delete(session.id);
++      void flushSessionPersistence();
+     }
+   }, []);
+ 
+diff --git a/apps/desktop/src/main.tsx b/apps/desktop/src/main.tsx
+index 812bfd0..c396e77 100644
+--- a/apps/desktop/src/main.tsx
++++ b/apps/desktop/src/main.tsx
+@@ -5,9 +5,10 @@ import 'highlight.js/styles/github-dark.css';
+ import './i18n';
+ import './styles.css';
+ import { App } from './app/App';
++import { hydrateSessions } from './store';
+ 
+-ReactDOM.createRoot(document.getElementById('root')!).render(
++void hydrateSessions().finally(() => ReactDOM.createRoot(document.getElementById('root')!).render(
+   <React.StrictMode>
+     <App />
+   </React.StrictMode>,
+-);
++));
+diff --git a/apps/desktop/src/sessionPersistence.ts b/apps/desktop/src/sessionPersistence.ts
+new file mode 100644
+index 0000000..1d6e76b
+--- /dev/null
++++ b/apps/desktop/src/sessionPersistence.ts
+@@ -0,0 +1,104 @@
++import type { Session } from '@forge-ai/core';
++import { loadSessions, saveSessions } from '@forge-ai/storage';
++
++const LEGACY_KEY = 'forge-ai.sessions.v1';
++let db: IDBDatabase | undefined;
++let latest: Session[] = [];
++let timer: ReturnType<typeof setTimeout> | undefined;
++let pending = new Map<string, Session | null>();
++let inFlight = false;
++let degraded = false;
++let onDegraded: (() => void) | undefined;
++
++function transactionDone(tx: IDBTransaction): Promise<void> {
++  return new Promise((resolve, reject) => {
++    tx.oncomplete = () => resolve();
++    tx.onerror = () => reject(tx.error);
++    tx.onabort = () => reject(tx.error);
++  });
++}
++function openDatabase(): Promise<IDBDatabase> {
++  return new Promise((resolve, reject) => {
++    const request = indexedDB.open('forge-ai-sessions', 1);
++    let expired = false;
++    const timeout = setTimeout(() => { expired = true; reject(new Error('IDB timeout')); }, 2000);
++    request.onupgradeneeded = () => request.result.createObjectStore('sessions', { keyPath: 'id' });
++    request.onerror = () => { clearTimeout(timeout); reject(request.error); };
++    request.onblocked = () => { clearTimeout(timeout); expired = true; reject(new Error('IDB blocked')); };
++    request.onsuccess = () => {
++      clearTimeout(timeout);
++      if (expired) request.result.close();
++      else resolve(request.result);
++    };
++  });
++}
++function readAll(database: IDBDatabase): Promise<Session[]> {
++  return new Promise((resolve, reject) => {
++    const request = database.transaction('sessions', 'readonly').objectStore('sessions').getAll();
++    request.onsuccess = () => resolve(request.result as Session[]);
++    request.onerror = () => reject(request.error);
++  });
++}
++function markDegraded() {
++  degraded = true;
++  db?.close();
++  db = undefined;
++  onDegraded?.();
++}
++/** LocalStorage is the legacy migration source and a debounced fallback only.
++ * Keep it until the replacement transaction has actually committed. */
++export async function initializeSessionPersistence(notify: () => void): Promise<Session[]> {
++  onDegraded = notify;
++  const legacy = loadSessions<Session>();
++  latest = legacy;
++  try {
++    db = await openDatabase();
++    db.onversionchange = () => { markDegraded(); persistFallback(); };
++    if (localStorage.getItem(LEGACY_KEY) !== null) {
++      const tx = db.transaction('sessions', 'readwrite');
++      const done = transactionDone(tx);
++      const store = tx.objectStore('sessions');
++      store.clear();
++      for (const session of legacy) store.put(session);
++      await done;
++      localStorage.removeItem(LEGACY_KEY);
++    }
++    latest = (await readAll(db)).sort((a, b) => b.updatedAt - a.updatedAt);
++  } catch { markDegraded(); }
++  return latest;
++}
++function persistFallback() {
++  try { saveSessions(latest); } catch { onDegraded?.(); }
++}
++export function queueSessionPersistence(next: Session[], previous: Session[]) {
++  latest = next;
++  const old = new Map(previous.map(session => [session.id, session]));
++  for (const session of next) {
++    if (old.get(session.id) !== session) pending.set(session.id, session);
++    old.delete(session.id);
++  }
++  for (const id of old.keys()) pending.set(id, null);
++  if (timer !== undefined) clearTimeout(timer);
++  timer = setTimeout(() => { void flushSessionPersistence(); }, 350);
++}
++export async function flushSessionPersistence() {
++  if (timer !== undefined) clearTimeout(timer);
++  timer = undefined;
++  if (inFlight) return;
++  if (degraded || !db) { persistFallback(); pending.clear(); return; }
++  if (!pending.size) return;
++  inFlight = true;
++  const batch = pending;
++  pending = new Map();
++  try {
++    const tx = db.transaction('sessions', 'readwrite');
++    const done = transactionDone(tx);
++    const store = tx.objectStore('sessions');
++    for (const [id, value] of batch) value ? store.put(value) : store.delete(id);
++    await done;
++  } catch { markDegraded(); persistFallback(); }
++  finally {
++    inFlight = false;
++    if (pending.size) void flushSessionPersistence();
++  }
++}
+diff --git a/apps/desktop/src/store.ts b/apps/desktop/src/store.ts
+index ab374ec..971bb25 100644
+--- a/apps/desktop/src/store.ts
++++ b/apps/desktop/src/store.ts
+@@ -1,8 +1,9 @@
+ import { create } from 'zustand';
+ import { createProfile } from '@forge-ai/config';
+ import { createSession, type Session, type ChatMessage, type RunMode } from '@forge-ai/core';
+-import { loadSessions, loadSettings, saveSessions, saveSettings, type AppSettings } from '@forge-ai/storage';
++import { loadSessions, loadSettings, saveSettings, type AppSettings } from '@forge-ai/storage';
+ import { capabilities } from './capabilities';
++import { initializeSessionPersistence, queueSessionPersistence, flushSessionPersistence } from './sessionPersistence';
+ 
+ const initialProfile = createProfile('openai');
+ const fallbackSettings: AppSettings = {
+@@ -23,6 +24,7 @@ interface AppState {
+   onboardingOpen: boolean;
+   demoActive: boolean;
+   sidebarOpen: boolean;
++  persistenceDegraded: boolean;
+   setSettings: (settings: AppSettings) => void;
+   patchSettings: (patch: Partial<AppSettings>) => void;
+   upsertProfile: (profile: AppSettings['profiles'][number]) => void;
+@@ -59,6 +61,7 @@ export const useAppStore = create<AppState>((set, get) => ({
+   onboardingOpen: !localStorage.getItem('forge-ai.onboarding-complete'),
+   demoActive: false,
+   sidebarOpen: false,
++  persistenceDegraded: false,
+   setSettings(settings) {
+     saveSettings(settings);
+     set({ settings });
+@@ -76,7 +79,7 @@ export const useAppStore = create<AppState>((set, get) => ({
+     const activeSessionId = get().activeSessionId;
+     const sessions = get().sessions.map((session) => session.id === activeSessionId && (!exists || session.profileId === profile.id) ? { ...session, profileId: profile.id } : session);
+     saveSettings(settings);
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     set({ settings, sessions });
+   },
+   removeProfile(profileId) {
+@@ -87,7 +90,7 @@ export const useAppStore = create<AppState>((set, get) => ({
+     const settings = { ...current, profiles, activeProfileId };
+     const sessions = get().sessions.map((session) => session.profileId === profileId ? { ...session, profileId: activeProfileId } : session);
+     saveSettings(settings);
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     set({ settings, sessions });
+   },
+   setActiveProfile(profileId) {
+@@ -95,7 +98,7 @@ export const useAppStore = create<AppState>((set, get) => ({
+     saveSettings(settings);
+     const activeSessionId = get().activeSessionId;
+     const sessions = get().sessions.map((session) => session.id === activeSessionId ? { ...session, profileId, updatedAt: Date.now() } : session);
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     set({ settings, sessions });
+   },
+   createNewSession(mode = 'chat-only') {
+@@ -103,7 +106,7 @@ export const useAppStore = create<AppState>((set, get) => ({
+     const profile = state.settings.profiles.find((item) => item.id === state.settings.activeProfileId) ?? state.settings.profiles[0]!;
+     const session = createSession(profile, capabilities.isAndroid ? capabilities.runMode : mode);
+     const sessions = [session, ...state.sessions];
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     set({ sessions, activeSessionId: session.id, demoActive: false });
+   },
+   setActiveSession(sessionId) {
+@@ -119,21 +122,21 @@ export const useAppStore = create<AppState>((set, get) => ({
+       const updated = updater(session);
+       return capabilities.isAndroid ? { ...updated, mode: capabilities.runMode } : updated;
+     });
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     set({ sessions });
+   },
+   appendMessage(sessionId, message) {
+     const sessions = get().sessions.map((session) => session.id === sessionId
+       ? { ...session, messages: [...session.messages, message], updatedAt: Date.now() }
+       : session);
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     set({ sessions });
+   },
+   updateMessage(sessionId, messageId, updater) {
+     const sessions = get().sessions.map((session) => session.id === sessionId
+-      ? { ...session, messages: session.messages.map((message) => message.id === messageId ? updater(message) : message), updatedAt: Date.now() }
++      ? { ...session, messages: session.messages.map((message) => message.id === messageId ? updater(message) : message) }
+       : session);
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     set({ sessions });
+   },
+   deleteSession(sessionId) {
+@@ -142,7 +145,7 @@ export const useAppStore = create<AppState>((set, get) => ({
+       const profile = get().settings.profiles[0]!;
+       sessions = [createSession(profile)];
+     }
+-    saveSessions(sessions);
++    queueSessionPersistence(sessions, get().sessions);
+     const activeSessionId = get().activeSessionId === sessionId ? sessions[0]!.id : get().activeSessionId;
+     set({ sessions, activeSessionId });
+   },
+@@ -155,3 +158,15 @@ export const useAppStore = create<AppState>((set, get) => ({
+   setDemoActive(demoActive) { set({ demoActive }); },
+   setSidebarOpen(sidebarOpen) { set({ sidebarOpen }); },
+ }));
++
++/** Hydrate before the UI accepts input; abandoned streams cannot block a reopened chat. */
++export async function hydrateSessions() {
++  const persisted = await initializeSessionPersistence(() => useAppStore.setState({ persistenceDegraded: true }));
++  const state = useAppStore.getState();
++  const repaired = persisted.map(session => ({ ...session, mode: capabilities.isAndroid ? capabilities.runMode : session.mode, messages: session.messages.map(message => message.status === 'streaming' ? { ...message, status: 'error' as const, errorCode: 'network' as const } : message) }));
++  const sessions = repaired.length ? repaired : state.sessions;
++  useAppStore.setState({ sessions, activeSessionId: sessions[0]!.id });
++  queueSessionPersistence(sessions, persisted);
++  window.addEventListener('pagehide', () => { void flushSessionPersistence(); });
++  document.addEventListener('visibilitychange', () => { if (document.hidden) void flushSessionPersistence(); });
++}
+diff --git a/apps/desktop/src/styles.css b/apps/desktop/src/styles.css
+index 24b90d4..2c035c0 100644
+--- a/apps/desktop/src/styles.css
++++ b/apps/desktop/src/styles.css
+@@ -379,3 +379,32 @@ input, textarea, select { color: var(--text); }
+   text-align: left;
+   overflow-wrap: anywhere;
+ }
++
++/* A1: bounded mobile layout and virtualized conversation. */
++.chat-scroll-area { min-height: 0; scroll-behavior: auto; overflow: hidden; }
++.virtual-timeline { height: 100%; }
++.virtual-message { max-width: 900px; margin-inline: auto; padding: 8px 34px; }
++.virtual-message .message-row { margin-block: 0 12px; }
++.stream-text { white-space: pre-wrap; overflow-wrap: anywhere; }
++.topbar-new-chat { display: none; }
++.persistence-notice { position: fixed; inset-inline: 8px; inset-block-end: 4px; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 6px; font-size: 12px; z-index: 40; pointer-events: none; }
++@media (max-width: 760px) {
++  .modal-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
++  .sidebar, .settings-modal, .onboarding-modal, .composer-box { box-shadow: none; }
++  .sidebar { transition: none; }
++  .virtual-message { padding: 8px 12px; }
++  .chat-topbar { height: auto; min-height: calc(60px + env(safe-area-inset-top, 0px)); flex: 0 0 auto; flex-wrap: wrap; gap: 4px; padding-block-end: 4px; }
++  .topbar-left, .topbar-controls { min-width: 0; }
++  .topbar-controls { flex: 1; justify-content: flex-end; gap: 4px; }
++  .topbar-new-chat { display: grid; place-items: center; }
++  .topbar-model-button { display: flex; min-width: 0; max-width: 135px; flex: 1; justify-content: center; min-height: 44px; }
++  .topbar-model-button strong { direction: ltr; }
++  .topbar-controls .mode-select { display: none; }
++  .mobile-brand { display: none; }
++  .mobile-menu-button, .topbar-new-chat, .topbar-settings, .icon-button, .send-button, .settings-actions button, .profile-nav-item, .session-actions button { min-width: 44px; min-height: 44px; }
++  .topbar-select-wrap select { max-width: 95px; min-height: 44px; }
++  .composer-area { flex-shrink: 0; }
++  .markdown-body { font-size: 14px; }
++  .chat-content { overflow-y: auto; height: 100%; }
++}
++@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
+diff --git a/packages/i18n/locales/en/translation.json b/packages/i18n/locales/en/translation.json
+index e87ba9c..f8b6abd 100644
+--- a/packages/i18n/locales/en/translation.json
++++ b/packages/i18n/locales/en/translation.json
+@@ -180,5 +180,6 @@
+   "androidChatOnlyNotice": "Android is currently Chat-only. Coding features, including workspace tools and the agent, are planned for a later phase. API keys are not Android Keystore-backed in this build; they stay in memory and are cleared when the app process exits.",
+   "androidApiKeyHint": "Android secret storage is not enabled in this build. API keys are kept in memory only.",
+   "androidKeyStorageWarning": "Security notice: API keys on Android are stored only in volatile memory and are cleared when the app process exits. They are not encrypted with Android Keystore in this build. Avoid saving long-lived or sensitive keys here.",
+-  "apiKeyMemoryOnly": "The API key is kept in memory only and is cleared when the app exits; it is not stored in Android Keystore."
++  "apiKeyMemoryOnly": "The API key is kept in memory only and is cleared when the app exits; it is not stored in Android Keystore.",
++  "storageDegraded": "Conversation storage is in fallback mode. Recent changes may not survive an abrupt app shutdown."
+ }
+diff --git a/packages/i18n/locales/fa/translation.json b/packages/i18n/locales/fa/translation.json
+index fb91dc7..68a382c 100644
+--- a/packages/i18n/locales/fa/translation.json
++++ b/packages/i18n/locales/fa/translation.json
+@@ -180,5 +180,6 @@
+   "androidChatOnlyNotice": "نسخه اندروید فعلاً فقط برای گفت‌وگو است. قابلیت‌های کدنویسی، از جمله ابزارهای فضای کاری و عامل هوشمند، در مرحله بعدی اضافه می‌شوند. کلیدهای API در این نسخه با Android Keystore محافظت نمی‌شوند؛ فقط در حافظه می‌مانند و با بسته‌شدن فرایند برنامه پاک می‌شوند.",
+   "androidApiKeyHint": "ذخیره‌سازی امن کلیدها در اندروید هنوز در این نسخه فعال نشده است؛ کلید API فقط در حافظه نگهداری می‌شود.",
+   "androidKeyStorageWarning": "هشدار امنیتی: کلیدهای API در اندروید فقط در حافظه موقت نگهداری می‌شوند و با بسته‌شدن فرایند برنامه پاک می‌شوند. در این نسخه از Android Keystore برای رمزنگاری آن‌ها استفاده نمی‌شود. از ذخیره کلیدهای حساس یا بلندمدت در این نسخه خودداری کنید.",
+-  "apiKeyMemoryOnly": "کلید API فقط تا زمان بسته‌شدن برنامه در حافظه نگهداری می‌شود و در Android Keystore ذخیره نشده است."
++  "apiKeyMemoryOnly": "کلید API فقط تا زمان بسته‌شدن برنامه در حافظه نگهداری می‌شود و در Android Keystore ذخیره نشده است.",
++  "storageDegraded": "ذخیره گفت‌وگو در حالت پشتیبان است. تغییرات اخیر ممکن است پس از بسته‌شدن ناگهانی برنامه باقی نمانند."
+ }
+diff --git a/tests/unit/token-batch.test.ts b/tests/unit/token-batch.test.ts
+new file mode 100644
+index 0000000..c0ff305
+--- /dev/null
++++ b/tests/unit/token-batch.test.ts
+@@ -0,0 +1,20 @@
++import { describe, expect, it, vi } from 'vitest';
++import { createTokenBatch } from '../../apps/desktop/src/hooks/tokenBatch';
++
++describe('stream token batching', () => {
++  it('coalesces tokens and flushes the tail once', () => {
++    vi.useFakeTimers();
++    try {
++      const emit = vi.fn();
++      const batch = createTokenBatch(emit);
++      batch.push('a'); batch.push('b');
++      vi.advanceTimersByTime(49);
++      expect(emit).not.toHaveBeenCalled();
++      vi.advanceTimersByTime(1);
++      expect(emit).toHaveBeenCalledWith('ab');
++      batch.push('c'); batch.flush(); batch.flush();
++      vi.runAllTimers();
++      expect(emit.mock.calls).toEqual([['ab'], ['c']]);
++    } finally { vi.useRealTimers(); }
++  });
++});
+-- 
+2.47.3
+
