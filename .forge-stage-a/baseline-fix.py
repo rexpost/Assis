@@ -54,3 +54,10 @@ patch('apps/desktop/src/hooks/useChat.ts', [
 ])
 
 print("Baseline streaming fix applied")
+
+patch('apps/desktop/src/app/App.tsx', [
+    (
+        'void i18n.changeLanguage(settings.language);',
+        'if (i18n.language !== settings.language) void i18n.changeLanguage(settings.language);'
+    ),
+])

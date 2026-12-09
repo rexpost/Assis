@@ -31,7 +31,7 @@ git apply --include='apps/desktop/src/hooks/tokenBatch.ts' "$HERE/patches/A1.pat
 python3 "$HERE/baseline-fix.py"
 git diff --check
 git diff > "$OUT/baseline-prerequisite.diff"
-printf '\nBaseline corrected with memoized messages and batched streaming before measurement.\n' >> "$REPORT"
+printf '\nBaseline corrected with guarded language updates, memoized messages and batched streaming before measurement.\n' >> "$REPORT"
 STEP=baseline-checks
 checks
 printf -- '- Base lint/typecheck/unit/i18n/build/security checks: passed.\n' >> "$REPORT"
@@ -47,7 +47,7 @@ if(b.rows?.length !== 10 || !b.summary?.en || !b.summary?.fa || Object.values(b.
 JS
 printf -- '- Baseline benchmark: completed; see baseline.json and baseline.md.\n' >> "$REPORT"
 STEP=restore-original-before-A1
-git restore --source="$BASE" -- \
+git restore --source="$BASE" -- apps/desktop/src/app/App.tsx \
   apps/desktop/src/features/chat/ChatView.tsx \
   apps/desktop/src/features/chat/ChatMessageItem.tsx \
   apps/desktop/src/hooks/useChat.ts
