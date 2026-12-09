@@ -493,3 +493,6 @@ input, textarea, select { color: var(--text); }
 @media (max-width: 760px) {
   .onboarding-modal { align-self: center; max-height: calc(var(--visual-viewport-height, 100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12px); }
 }
+.session-budget-note { width: min(900px,100%); margin: 0 auto 6px; padding: 6px 10px; font-size: 10px; }
+.composer-disclaimer { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.session-usage-meter { unicode-bidi: isolate; }
