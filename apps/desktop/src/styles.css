@@ -448,3 +448,44 @@ input, textarea, select { color: var(--text); }
 
 /* Allow the non-virtual welcome and demo surface to scroll independently. */
 .chat-scroll-area > .chat-content { height: 100%; overflow-y: auto; }
+
+/* Compact settings: primary setup stays visible; secondary controls stay folded. */
+.settings-grid { grid-template-columns: minmax(0, 1fr); }
+.settings-content { display: flex; flex-direction: column; gap: 14px; }
+.settings-section-heading { margin-bottom: 0; }
+.settings-simple-model-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.settings-simple-models { gap: 9px; }
+.settings-advanced, .settings-more { border: 1px solid var(--line); border-radius: 9px; background: var(--bg); overflow: clip; }
+.settings-advanced > summary, .settings-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 10px 12px; cursor: pointer; color: var(--text); font-size: 11px; font-weight: 600; list-style: none; }
+.settings-advanced > summary::-webkit-details-marker, .settings-more > summary::-webkit-details-marker { display: none; }
+.settings-advanced > summary::after, .settings-more > summary::after { content: '⌄'; color: var(--muted); font-size: 15px; }
+.settings-advanced[open] > summary, .settings-more[open] > summary { border-bottom: 1px solid var(--line); }
+.settings-advanced > fieldset { padding: 13px; }
+.settings-more-content { display: grid; grid-template-columns: minmax(0,1fr) minmax(180px,.7fr); gap: 14px; padding: 12px; }
+.settings-more .settings-nav { padding: 0; background: transparent; border: 0; overflow: visible; }
+.settings-more-actions { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; min-width: 0; }
+.settings-more-actions .muted { margin: 4px 0 0; font-size: 10px; line-height: 1.6; }
+.settings-more-actions button { max-width: 100%; }
+.settings-actions { justify-content: flex-end; margin-top: 0; padding-top: 12px; }
+@media (max-width: 760px) {
+  .settings-more-content { grid-template-columns: minmax(0,1fr); }
+  .settings-more .settings-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+  .settings-more .settings-nav-label, .settings-more .settings-nav-spaced { grid-column: 1/-1; }
+  .settings-more .settings-nav select, .settings-more .settings-nav .setting-label, .settings-more .settings-nav .check-setting { grid-column: span 1; }
+  .settings-advanced > fieldset { padding: 10px; }
+}
+:root[dir="rtl"] .onboarding-steps .onboarding-primary svg,
+:root[dir="rtl"] .onboarding-steps .onboarding-navigation svg { transform: rotate(180deg); }
+.onboarding-steps .onboarding-progress { margin: 0 0 7px; color: var(--muted); font-size: 10px; }
+.onboarding-step-dots { display: flex; justify-content: center; gap: 6px; margin: 0 0 18px; }
+.onboarding-step-dots i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.onboarding-step-dots i.active { background: var(--accent-strong); }
+.onboarding-steps .onboarding-field { margin: 12px 0; text-align: start; }
+.onboarding-steps .onboarding-field input, .onboarding-steps .onboarding-field select { width: 100%; }
+.onboarding-primary, .onboarding-fetch { width: 100%; min-height: 42px; margin-top: 12px; }
+.onboarding-navigation { display: flex; justify-content: space-between; gap: 9px; margin-top: 14px; }
+.onboarding-navigation > button { flex: 1; min-height: 42px; }
+.onboarding-steps .onboarding-help { margin: 8px 0; text-align: start; font-size: 10px; line-height: 1.6; }
+.onboarding-status { margin: 10px 0 0 !important; color: var(--red) !important; text-align: start; font-size: 10px !important; }
+.onboarding-demo { width: 100%; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 8px; margin-top: 18px; padding: 11px 0 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--accent); text-align: start; }
+.onboarding-demo small { grid-column: 2; color: var(--muted); font-size: 9px; }

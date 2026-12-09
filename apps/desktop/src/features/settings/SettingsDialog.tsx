@@ -11,6 +11,8 @@ import { providerErrorKey } from './profileErrors';
 import { modelCache } from '../models/modelCache';
 import { fetchSavedModels } from '../models/modelService';
 
+const presetOrder = ['openai', 'anthropic', 'gemini', 'openrouter', 'ollama', 'custom'];
+
 function sameEndpoint(a: ProviderProfile, b: ProviderProfile) {
   return a.kind === b.kind && a.baseUrl.trim().replace(/\/+$/, '') === b.baseUrl.trim().replace(/\/+$/, '');
 }
@@ -64,6 +66,7 @@ export function SettingsDialog() {
   };
   const select = (profile: ProviderProfile) => { if (profile.id !== draft.id && mayDiscard()) loadDraft(profile); };
   const presetLabel = (id: string) => t(({ openai: 'presetOpenAI', openrouter: 'presetOpenRouter', anthropic: 'presetAnthropic', gemini: 'presetGemini', ollama: 'presetOllama', custom: 'presetCustom' } as Record<string, string>)[id] ?? 'presetCustom');
+  const orderedPresets = [...providerPresets].sort((a, b) => presetOrder.indexOf(a.id) - presetOrder.indexOf(b.id));
   const updateDraft = <K extends keyof ProviderProfile,>(key: K, value: ProviderProfile[K]) => { setDraft(current => ({ ...current, [key]: value })); setStatus(null); if (key === 'kind' || key === 'baseUrl') setModels([]); };
   const choosePreset = (id: string) => {
     const preset = providerPresets.find(item => item.id === id);
@@ -157,29 +160,11 @@ export function SettingsDialog() {
     <section className="settings-modal" role="dialog" aria-modal="true" aria-label={t('settings')} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
       <header className="modal-header"><div><h2>{t('settings')}</h2><p>{t('networkHint')}</p></div><button className="icon-button" onClick={close} disabled={busy} aria-label={t('close')}><X size={19} /></button></header>
       <div className="settings-grid">
-        <aside className="settings-nav">
-          <div className="settings-nav-label">{t('profiles')}</div>
-          {settings.profiles.map((profile, index) => <div className="profile-row" key={profile.id}>
-            <button disabled={busy} className={`profile-nav-item ${draft.id === profile.id ? 'selected' : ''}`} onClick={() => select(profile)}><span className="profile-nav-copy"><strong>{profile.name}</strong><small dir="ltr">{profile.model}</small>{settings.defaultProfileId === profile.id && <small>{t('defaultProfile')}</small>}</span></button>
-            <button className="icon-button" aria-label={t('moveProfileUp', { name: profile.name })} disabled={busy || index === 0} onClick={() => moveProfile(profile.id, -1)}><ChevronUp size={17} /></button>
-            <button className="icon-button" aria-label={t('moveProfileDown', { name: profile.name })} disabled={busy || index === settings.profiles.length - 1} onClick={() => moveProfile(profile.id, 1)}><ChevronDown size={17} /></button>
-          </div>)}
-          <button className="add-profile-button" disabled={busy} onClick={() => { if (mayDiscard()) loadDraft({ ...createProfile('custom'), name: t('presetCustom') }); }}><Plus size={16} />{t('addProvider')}</button>
-          <div className="settings-nav-label settings-nav-spaced">{t('appearance')}</div>
-          <label className="setting-label">{t('theme')}</label><select aria-label={t('theme')} value={settings.theme} onChange={event => patchSettings({ theme: event.target.value as 'system' | 'light' | 'dark' })}><option value="system">{t('themeSystem')}</option><option value="light">{t('themeLight')}</option><option value="dark">{t('themeDark')}</option></select>
-          <label className="setting-label">{t('language')}</label><select aria-label={t('language')} value={settings.language} onChange={event => { const language = event.target.value as 'en' | 'fa'; patchSettings({ language }); void i18n.changeLanguage(language); }}><option value="en">{t('english')}</option><option value="fa">{t('persian')}</option></select>
-          <label className="check-setting"><input type="checkbox" checked={settings.replyInUiLanguage} onChange={event => patchSettings({ replyInUiLanguage: event.target.checked })} />{t('replyLanguage')}</label>
-          {settings.language === 'fa' && <label className="check-setting"><input type="checkbox" checked={settings.usePersianDigits} onChange={event => patchSettings({ usePersianDigits: event.target.checked })} />{t('persianDigits')}</label>}
-        </aside>
         <div className="settings-content">
           <div className="settings-section-heading"><div><h3>{saved ? t('editProvider') : t('newProvider')}</h3><p>{dirty ? t('unsavedChanges') : t('profileSaved')}</p></div></div>
-          {saved && <div className="profile-actions"><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></div>}
           <fieldset className="profile-fieldset" disabled={busy}>
             <div className="form-grid">
-              <label className="form-field full"><span>{t('selectPreset')}</span><select value={providerPresets.find(preset => preset.kind === draft.kind && preset.baseUrl === draft.baseUrl)?.id ?? 'custom'} onChange={event => choosePreset(event.target.value)}>{providerPresets.map(preset => <option key={preset.id} value={preset.id}>{presetLabel(preset.id)}</option>)}</select></label>
-              <label className="form-field"><span>{t('profileName')}</span><input value={draft.name} onChange={event => updateDraft('name', event.target.value)} /></label>
-              <label className="form-field"><span>{t('providerType')}</span><select value={draft.kind} onChange={event => { updateDraft('kind', event.target.value as ProviderProfile['kind']); updateDraft('reasoningEffort', undefined); }}><option value="openai-compatible">{t('providerOpenAI')}</option><option value="anthropic">{t('providerAnthropic')}</option><option value="gemini">{t('providerGemini')}</option><option value="ollama">{t('providerOllama')}</option></select></label>
-              <label className="form-field full"><span>{t('baseUrl')}</span><input dir="ltr" value={draft.baseUrl} onChange={event => updateDraft('baseUrl', event.target.value)} /></label>
+              <label className="form-field full"><span>{t('selectPreset')}</span><select value={providerPresets.find(preset => preset.kind === draft.kind && preset.baseUrl === draft.baseUrl)?.id ?? 'custom'} onChange={event => choosePreset(event.target.value)}>{orderedPresets.map(preset => <option key={preset.id} value={preset.id}>{presetLabel(preset.id)}</option>)}</select></label>
               <div className="form-field full"><span>{t('apiKey')}</span>
                 {(hasKey || Boolean(saved?.secretRef)) && !replaceKey && !removeKey ? <div className="secret-input"><input dir="ltr" type="password" readOnly value="••••••••" aria-label={t('apiKey')} /><button type="button" onClick={() => setReplaceKey(true)}>{t('replaceKey')}</button><button type="button" onClick={() => setRemoveKey(true)}>{t('removeKey')}</button></div>
                   : removeKey ? <div className="profile-actions"><span>{t('keyWillBeRemoved')}</span><button className="secondary-button" onClick={() => setRemoveKey(false)}>{t('cancel')}</button></div>
@@ -187,25 +172,60 @@ export function SettingsDialog() {
                 <small>{secretStore.persistent ? t('apiKeyHint') : capabilities.isAndroid ? t('androidApiKeyHint') : t('keyStorageWarning')}</small>
               </div>
               <label className="form-field full"><span>{t('modelName')}</span><input dir="ltr" value={draft.model} onChange={event => updateDraft('model', event.target.value)} list="model-options" /><datalist id="model-options">{models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}</datalist></label>
-              {models.length > 0 && <div className="form-field full"><label>{t('searchModels')}<input value={modelQuery} onChange={event => setModelQuery(event.target.value)} /></label><div className="settings-model-list">{models.filter(model => `${model.id} ${model.name}`.toLowerCase().includes(modelQuery.toLowerCase())).map(model => <button key={model.id} className="secondary-button" dir="ltr" onClick={() => updateDraft('model', model.id)}>{model.name} · {model.id}</button>)}</div></div>}
-              <label className="form-field"><span>{t('maxTokens')}</span><input dir="ltr" type="number" min="1" max="200000" value={draft.maxTokens} onChange={event => updateDraft('maxTokens', Number(event.target.value))} /></label>
-              <label className="form-field"><span>{t('temperature')} · {draft.temperature.toFixed(1)}</span><input dir="ltr" type="range" min="0" max="2" step="0.1" value={draft.temperature} onChange={event => updateDraft('temperature', Number(event.target.value))} /></label>
-              <label className="form-field"><span>{t('timeout')}</span><input dir="ltr" type="number" min="1" max="600" value={draft.timeoutMs / 1000} onChange={event => updateDraft('timeoutMs', Number(event.target.value) * 1000)} /></label>
-              <label className="form-field"><span>{t('reasoning')}</span><select disabled={draft.kind === 'anthropic' || draft.kind === 'gemini'} value={draft.reasoningEffort ?? ''} onChange={event => updateDraft('reasoningEffort', (event.target.value || undefined) as ProviderProfile['reasoningEffort'])}><option value="">{t('providerDefault')}</option><option value="low">{t('low')}</option><option value="medium">{t('medium')}</option><option value="high">{t('high')}</option></select></label>
-              <label className="form-field full"><span>{t('customHeaders')}</span><textarea dir="ltr" rows={3} value={headersText} onChange={event => setHeadersText(event.target.value)} spellCheck={false} /></label>
+              <div className="settings-simple-models form-field full">
+                <div className="settings-simple-model-actions"><button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('models')}><RefreshCw size={15} />{t('fetchModels')}</button>{models.length > 0 && <span className="muted">{t('modelsFound', { count: models.length })}</span>}</div>
+                {models.length > 0 && <><label className="form-field"><span>{t('searchModels')}</span><input value={modelQuery} onChange={event => setModelQuery(event.target.value)} /></label><label className="form-field"><span>{t('chooseModel')}</span><select dir="ltr" value={models.some(model => model.id === draft.model) ? draft.model : ''} onChange={event => updateDraft('model', event.target.value)}><option value="">{t('chooseModel')}</option>{models.filter(model => `${model.id} ${model.name}`.toLowerCase().includes(modelQuery.toLowerCase())).map(model => <option key={model.id} value={model.id}>{model.name} · {model.id}</option>)}</select></label></>}
+              </div>
             </div>
           </fieldset>
+
+          <details className="settings-advanced">
+            <summary>{t('advanced')}</summary>
+            <fieldset className="profile-fieldset" disabled={busy}>
+              <div className="form-grid">
+                <label className="form-field"><span>{t('profileName')}</span><input value={draft.name} onChange={event => updateDraft('name', event.target.value)} /></label>
+                <label className="form-field"><span>{t('providerType')}</span><select value={draft.kind} onChange={event => { updateDraft('kind', event.target.value as ProviderProfile['kind']); updateDraft('reasoningEffort', undefined); }}><option value="openai-compatible">{t('providerOpenAI')}</option><option value="anthropic">{t('providerAnthropic')}</option><option value="gemini">{t('providerGemini')}</option><option value="ollama">{t('providerOllama')}</option></select></label>
+                <label className="form-field full"><span>{t('baseUrl')}</span><input dir="ltr" value={draft.baseUrl} onChange={event => updateDraft('baseUrl', event.target.value)} /></label>
+                <label className="form-field"><span>{t('maxTokens')}</span><input dir="ltr" type="number" min="1" max="200000" value={draft.maxTokens} onChange={event => updateDraft('maxTokens', Number(event.target.value))} /></label>
+                <label className="form-field"><span>{t('temperature')} · {draft.temperature.toFixed(1)}</span><input dir="ltr" type="range" min="0" max="2" step="0.1" value={draft.temperature} onChange={event => updateDraft('temperature', Number(event.target.value))} /></label>
+                <label className="form-field"><span>{t('timeout')}</span><input dir="ltr" type="number" min="1" max="600" value={draft.timeoutMs / 1000} onChange={event => updateDraft('timeoutMs', Number(event.target.value) * 1000)} /></label>
+                <label className="form-field"><span>{t('reasoning')}</span><select disabled={draft.kind === 'anthropic' || draft.kind === 'gemini'} value={draft.reasoningEffort ?? ''} onChange={event => updateDraft('reasoningEffort', (event.target.value || undefined) as ProviderProfile['reasoningEffort'])}><option value="">{t('providerDefault')}</option><option value="low">{t('low')}</option><option value="medium">{t('medium')}</option><option value="high">{t('high')}</option></select></label>
+                <label className="form-field full"><span>{t('customHeaders')}</span><textarea dir="ltr" rows={3} value={headersText} onChange={event => setHeadersText(event.target.value)} spellCheck={false} /></label>
+              </div>
+            </fieldset>
+          </details>
+
+          <details className="settings-more">
+            <summary>{t('more')}</summary>
+            <div className="settings-more-content">
+              <aside className="settings-nav">
+                <div className="settings-nav-label">{t('profiles')}</div>
+                {settings.profiles.map((profile, index) => <div className="profile-row" key={profile.id}>
+                  <button disabled={busy} className={`profile-nav-item ${draft.id === profile.id ? 'selected' : ''}`} onClick={() => select(profile)}><span className="profile-nav-copy"><strong>{profile.name}</strong><small dir="ltr">{profile.model}</small>{settings.defaultProfileId === profile.id && <small>{t('defaultProfile')}</small>}</span></button>
+                  <button className="icon-button" aria-label={t('moveProfileUp', { name: profile.name })} disabled={busy || index === 0} onClick={() => moveProfile(profile.id, -1)}><ChevronUp size={17} /></button>
+                  <button className="icon-button" aria-label={t('moveProfileDown', { name: profile.name })} disabled={busy || index === settings.profiles.length - 1} onClick={() => moveProfile(profile.id, 1)}><ChevronDown size={17} /></button>
+                </div>)}
+                <button className="add-profile-button" disabled={busy} onClick={() => { if (mayDiscard()) loadDraft({ ...createProfile('custom'), name: t('presetCustom') }); }}><Plus size={16} />{t('addProvider')}</button>
+                <div className="settings-nav-label settings-nav-spaced">{t('appearance')}</div>
+                <label className="setting-label">{t('theme')}</label><select aria-label={t('theme')} value={settings.theme} onChange={event => patchSettings({ theme: event.target.value as 'system' | 'light' | 'dark' })}><option value="system">{t('themeSystem')}</option><option value="light">{t('themeLight')}</option><option value="dark">{t('themeDark')}</option></select>
+                <label className="setting-label">{t('language')}</label><select aria-label={t('language')} value={settings.language} onChange={event => { const language = event.target.value as 'en' | 'fa'; patchSettings({ language }); void i18n.changeLanguage(language); }}><option value="en">{t('english')}</option><option value="fa">{t('persian')}</option></select>
+                <label className="check-setting"><input type="checkbox" checked={settings.replyInUiLanguage} onChange={event => patchSettings({ replyInUiLanguage: event.target.checked })} />{t('replyLanguage')}</label>
+                {settings.language === 'fa' && <label className="check-setting"><input type="checkbox" checked={settings.usePersianDigits} onChange={event => patchSettings({ usePersianDigits: event.target.checked })} />{t('persianDigits')}</label>}
+              </aside>
+              <div className="settings-more-actions">
+                {saved && <><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></>}
+                <p className="muted">{t('testConnectionHint')}</p>
+                <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('test')}>{t('testConnection')}</button>
+                {saved && settings.profiles.length > 1 && <button className="danger-ghost" disabled={busy} onClick={() => void remove()}><Trash2 size={15} />{t('deleteProfile')}</button>}
+                {busy && operation.current && <button className="secondary-button" onClick={() => operation.current?.abort()}>{t('stop')}</button>}
+              </div>
+            </div>
+          </details>
+
           {status && <div role="status" className={`settings-status status-${status.kind}`}>{status.kind === 'busy' ? <RefreshCw size={15} /> : status.kind === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}<span>{status.message}</span></div>}
-          <p className="muted">{t('testConnectionHint')}</p>
-          <div className="settings-actions">
-            {saved && settings.profiles.length > 1 && <button className="danger-ghost" disabled={busy} onClick={() => void remove()}><Trash2 size={15} />{t('deleteProfile')}</button>}
-            {busy && operation.current && <button className="secondary-button" onClick={() => operation.current?.abort()}>{t('stop')}</button>}
-            <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('models')}>{t('fetchModels')}</button>
-            <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('test')}>{t('testConnection')}</button>
-            <button className="primary-button" disabled={busy || keyLoading} onClick={() => void save()}>{t('saveProvider')}</button>
-          </div>
           {capabilities.isAndroid && <p className="warning-note">{t('androidKeyStorageWarning')}</p>}
           {draft.baseUrl.startsWith('http://') && <p className="warning-note">{t('insecureHttpWarning')}</p>}
+          <div className="settings-actions"><button className="primary-button" disabled={busy || keyLoading} onClick={() => void save()}>{t('saveProvider')}</button></div>
         </div>
       </div>
     </section>
