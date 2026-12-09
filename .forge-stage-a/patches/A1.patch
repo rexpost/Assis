@@ -681,7 +681,7 @@ index 0000000..1d6e76b
 +    const tx = db.transaction('sessions', 'readwrite');
 +    const done = transactionDone(tx);
 +    const store = tx.objectStore('sessions');
-+    for (const [id, value] of batch) value ? store.put(value) : store.delete(id);
++    for (const [id, value] of batch) { if (value) store.put(value); else store.delete(id); }
 +    await done;
 +  } catch { markDegraded(); persistFallback(); }
 +  finally {
