@@ -9,6 +9,7 @@ export interface Session {
   mode: RunMode;
   permissionMode: PermissionMode;
   profileId: string;
+  modelOverride?: string;
   messages: ChatMessage[];
 }
 

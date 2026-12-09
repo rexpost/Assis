@@ -1,5 +1,6 @@
-import type { ChatDelta, ChatRequest, ModelInfo } from '@forge-ai/core';
+import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
+import { normalizeModelMetadata } from './modelMetadata';
 import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class GeminiProvider implements ProviderAdapter {
@@ -57,10 +58,9 @@ export class GeminiProvider implements ProviderAdapter {
       }
       const response = await providerFetch(url, { headers, signal: timed.signal });
       await assertOk(response);
-      const data = await response.json() as { models?: Array<{ name: string; displayName?: string; inputTokenLimit?: number }> };
-      return (data.models ?? []).map((model) => ({
-        id: model.name.replace(/^models\//, ''), name: model.displayName ?? model.name, contextLength: model.inputTokenLimit,
-      }));
+      const data = await response.json() as { models?: unknown[] };
+      if (!Array.isArray(data.models)) throw new ProviderError('malformed_response', 'Model list response is not an array');
+      return data.models.map(model => normalizeModelMetadata(model, 'gemini')).filter((model): model is ModelInfo => Boolean(model));
     } catch (error) { mapFetchError(error, timed.signal); }
     finally { timed.dispose(); }
   }

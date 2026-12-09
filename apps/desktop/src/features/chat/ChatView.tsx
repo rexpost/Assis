@@ -3,6 +3,7 @@ import { Bot, ChevronDown, Menu, MessageSquarePlus, Play, Send, Settings2, Squar
 import { useTranslation } from 'react-i18next';
 import type { RunMode } from '@forge-ai/core';
 import { ChatTimeline } from './ChatTimeline';
+const ModelPicker = lazy(() => import('../models/ModelPicker').then(module => ({ default: module.ModelPicker })));
 const DemoPanel = lazy(() => import('./DemoPanel').then(module => ({ default: module.DemoPanel })));
 import { useAppStore } from '../../store';
 import { useChat } from '../../hooks/useChat';
@@ -11,6 +12,7 @@ import { capabilities } from '../../capabilities';
 export function ChatView() {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const settings = useAppStore((state) => state.settings);
   const session = useAppStore((state) => state.sessions.find((item) => item.id === state.activeSessionId));
   const updateSession = useAppStore((state) => state.updateSession);
@@ -34,7 +36,6 @@ export function ChatView() {
   const changeProfile = (profileId: string) => {
     const profile = settings.profiles.find((item) => item.id === profileId);
     if (!profile || !session) return;
-    updateSession(session.id, (current) => ({ ...current, profileId }));
     useAppStore.getState().setActiveProfile(profileId);
   };
 
@@ -50,7 +51,7 @@ export function ChatView() {
         <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setSidebarOpen(true)} aria-label={t('session')}><Menu size={18} /></button><button className="icon-button topbar-new-chat" onClick={() => { createNewSession(); setInput(''); }} aria-label={t('newChat')} title={t('newChat')}><MessageSquarePlus size={19} /></button><div className="mobile-brand"><div className="brand-mark"><Bot size={18} /></div><strong>{t('appName')}</strong></div><div className="topbar-session-title">{session?.title ?? t('newChat')}</div></div>
         <div className="topbar-controls">
           <label className="topbar-select-wrap"><span>{t('provider')}</span><select value={activeProfile?.id ?? ''} onChange={(event) => changeProfile(event.target.value)} aria-label={t('provider')}>{settings.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><ChevronDown size={13} /></label>
-          <button className="topbar-model-button" onClick={() => setSettingsOpen(true)} aria-label={t('model')}><span>{t('model')}</span><strong>{activeProfile?.model ?? t('selectModel')}</strong><ChevronDown size={13} /></button>
+          <button className="topbar-model-button" disabled={isGenerating || !activeProfile} onClick={() => setPickerOpen(true)} aria-label={t('model')}><span>{t('model')}</span><strong>{session?.modelOverride ?? activeProfile?.model ?? t('selectModel')}</strong><ChevronDown size={13} /></button>
           {capabilities.isAndroid
             ? <div className="topbar-select-wrap mode-select mode-readonly"><span>{t('runMode')}</span><strong>{t('chatOnly')}</strong></div>
             : <label className="topbar-select-wrap mode-select"><span>{t('runMode')}</span><select value={session?.mode ?? 'chat-only'} onChange={(event) => changeMode(event.target.value as RunMode)} aria-label={t('runMode')}><option value="chat-only">{t('chatOnly')}</option><option value="local" disabled>{t('localMode')} · {t('comingSoon')}</option><option value="remote" disabled>{t('remoteMode')} · {t('comingSoon')}</option></select><ChevronDown size={13} /></label>}
@@ -79,6 +80,7 @@ export function ChatView() {
         </div>
         <div className="composer-disclaimer">{t('networkHint')}</div>
       </div>
+      {pickerOpen && activeProfile && session && <Suspense fallback={null}><ModelPicker key={`${session.id}:${activeProfile.id}`} profile={activeProfile} sessionId={session.id} currentModel={session.modelOverride ?? activeProfile.model} onClose={() => setPickerOpen(false)} /></Suspense>}
     </main>
   );
 }

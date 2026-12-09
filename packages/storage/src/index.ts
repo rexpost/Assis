@@ -7,6 +7,7 @@ export interface AppSettings {
   profiles: ProviderProfile[];
   activeProfileId: string;
   defaultProfileId?: string;
+  modelPreferences?: Record<string, { favorites: string[]; recents: string[] }>;
   language: 'en' | 'fa';
   theme: 'system' | 'light' | 'dark';
   usePersianDigits: boolean;
