@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createProfile } from '@forge-ai/config';
 import { createSession, type Session, type ChatMessage, type RunMode } from '@forge-ai/core';
-import { loadSessions, loadSettings, saveSettings, type AppSettings } from '@forge-ai/storage';
+import { DEFAULT_CONVERSATION_SETTINGS, loadSessions, loadSettings, saveSettings, type AppSettings } from '@forge-ai/storage';
 import { capabilities } from './capabilities';
 import { deleteAttachmentRecords } from './features/attachments/attachmentStore';
 import { initializeSessionPersistence, queueSessionPersistence, flushSessionPersistence } from './sessionPersistence';
@@ -14,6 +14,7 @@ const fallbackSettings: AppSettings = {
   theme: 'system',
   usePersianDigits: false,
   replyInUiLanguage: true,
+  conversation: DEFAULT_CONVERSATION_SETTINGS,
 };
 
 interface AppState {
@@ -47,7 +48,12 @@ interface AppState {
 }
 
 const loadedSettingsRaw = loadSettings(fallbackSettings);
-const loadedSettings = loadedSettingsRaw.profiles.length ? loadedSettingsRaw : { ...loadedSettingsRaw, profiles: [initialProfile], activeProfileId: initialProfile.id };
+const loadedSettings = {
+  ...loadedSettingsRaw,
+  profiles: loadedSettingsRaw.profiles.length ? loadedSettingsRaw.profiles : [initialProfile],
+  activeProfileId: loadedSettingsRaw.profiles.length ? loadedSettingsRaw.activeProfileId : initialProfile.id,
+  conversation: { ...DEFAULT_CONVERSATION_SETTINGS, ...loadedSettingsRaw.conversation },
+};
 const loadedSessionsRaw = loadSessions<Session>();
 const loadedSessions = capabilities.isAndroid
   ? loadedSessionsRaw.map((session) => ({ ...session, mode: capabilities.runMode }))

@@ -17,8 +17,8 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
         body: JSON.stringify({
           model: request.profile.model,
           messages: request.systemPrompt
-            ? [{ role: 'system', content: request.systemPrompt }, ...messages]
-            : messages,
+            ? [{ role: 'system', content: request.systemPrompt }, ...(request.systemSuffix ? [{ role: 'system', content: request.systemSuffix }] : []), ...messages]
+            : request.systemSuffix ? [{ role: 'system', content: request.systemSuffix }, ...messages] : messages,
           stream: true,
           stream_options: { include_usage: true },
           temperature: request.profile.temperature,
@@ -40,9 +40,9 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
           const text = content.map((part) => part.text ?? '').join('');
           if (text) yield { type: 'text', text };
         }
-        const usage = chunk.usage as { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined;
+        const usage = chunk.usage as { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } | undefined;
         if (usage) yield { type: 'usage', usage: {
-          inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens,
+          inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens, cacheReadTokens: usage.prompt_tokens_details?.cached_tokens,
           cost: typeof (usage as { cost?: unknown }).cost === 'number' ? (usage as { cost: number }).cost : undefined,
           currency: typeof (usage as { currency?: unknown }).currency === 'string' ? (usage as { currency: string }).currency : undefined,
         } };

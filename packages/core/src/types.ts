@@ -23,6 +23,8 @@ export interface TokenUsage {
   totalTokens?: number;
   cost?: number;
   currency?: string;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
 }
 
 export interface AttachmentRef {
@@ -59,6 +61,8 @@ export interface ChatRequest {
   attachments?: AttachmentInput[];
   signal?: AbortSignal;
   systemPrompt?: string;
+  /** Stable prefix kept byte-identical across turns for provider prefix caching. */
+  systemSuffix?: string;
 }
 
 export interface ChatDelta {

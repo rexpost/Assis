@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Bot, ChevronDown, Menu, Send, Settings2, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { DEFAULT_CONVERSATION_SETTINGS } from '@forge-ai/storage';
 import { ChatTimeline } from './ChatTimeline';
 import { AttachmentControls, useAttachmentDraft, attachmentErrorKey } from '../attachments/AttachmentControls';
 import { storeAttachments, deleteAttachmentRecords } from '../attachments/attachmentStore';
@@ -29,6 +30,17 @@ function ChatViewBody() {
   const activeProfile = settings.profiles.find((item) => item.id === session?.profileId) ?? settings.profiles.find((item) => item.id === settings.activeProfileId);
   const isGenerating = Boolean(session?.messages.some((message) => message.role === 'assistant' && message.status === 'streaming'));
   const hasMessages = Boolean(session?.messages.length);
+  const conversation = settings.conversation ?? DEFAULT_CONVERSATION_SETTINGS;
+  const usage = session ? session.messages.reduce((total, message) => ({
+    tokens: total.tokens + (message.usage?.totalTokens ?? ((message.usage?.inputTokens ?? 0) + (message.usage?.outputTokens ?? 0))),
+    cost: total.cost + (message.usage?.cost ?? 0),
+    currency: message.usage?.currency ?? total.currency,
+  }), { tokens: session.summaryUsage?.totalTokens ?? ((session.summaryUsage?.inputTokens ?? 0) + (session.summaryUsage?.outputTokens ?? 0)), cost: session.summaryUsage?.cost ?? 0, currency: session.summaryUsage?.currency }) : { tokens: 0, cost: 0, currency: undefined as string | undefined };
+  const tokenBudgetReached = Boolean(conversation.sessionTokenBudget && usage.tokens >= conversation.sessionTokenBudget);
+  const costBudgetReached = Boolean(conversation.sessionCostBudget && usage.cost >= conversation.sessionCostBudget);
+  const budgetReached = tokenBudgetReached || costBudgetReached;
+  const budgetWarning = Boolean((conversation.sessionTokenBudget && usage.tokens >= conversation.sessionTokenBudget * conversation.warningPercent / 100) || (conversation.sessionCostBudget && usage.cost >= conversation.sessionCostBudget * conversation.warningPercent / 100));
+  const budgetHardStop = conversation.hardStop && budgetReached;
   const selectedModel = session?.modelOverride ?? activeProfile?.model;
   const visionSupported = Boolean(activeProfile && modelCache.get(activeProfile)?.find(model => model.id === selectedModel)?.supportsVision === true);
   const draft = useAttachmentDraft(session?.id ?? '', visionSupported);
@@ -36,7 +48,7 @@ function ChatViewBody() {
   const savingLock = useRef(false);
 
   const submit = async () => {
-    if ((!input.trim() && !draft.records.length) || isGenerating || draft.busy || savingLock.current || !session) return;
+    if ((!input.trim() && !draft.records.length) || isGenerating || draft.busy || savingLock.current || !session || budgetHardStop) return;
     if (draft.records.some(item => item.ref.kind === 'image') && !visionSupported) { draft.setError('visionRequired'); return; }
     const sessionId = session.id;
     const content = input;
@@ -85,9 +97,10 @@ function ChatViewBody() {
         <div className="composer-box" onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); if (!isGenerating && !savingFiles) void draft.addFiles(Array.from(event.dataTransfer.files)); } }} onPaste={event => { const files = Array.from(event.clipboardData.files); if (files.length && !isGenerating && !savingFiles) { event.preventDefault(); void draft.addFiles(files); } }}>
           <AttachmentControls records={draft.records} busy={draft.busy || savingFiles} error={draft.error} disabled={isGenerating} mobile={capabilities.isAndroid} onAdd={files => void draft.addFiles(files)} onRemove={draft.remove} />
           <textarea disabled={savingFiles} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
-          <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={() => void submit()} disabled={(!input.trim() && !draft.records.length) || draft.busy || savingFiles} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
+          <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={() => void submit()} disabled={(!input.trim() && !draft.records.length) || draft.busy || savingFiles || budgetHardStop} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
         </div>
-        <div className="composer-disclaimer">{t('networkHint')}</div>
+        {budgetHardStop && <p className="warning-note session-budget-note">{t('sessionBudgetReached')}</p>}{!budgetHardStop && budgetWarning && <p className="warning-note session-budget-note">{t('sessionBudgetWarning')}</p>}
+        <div className="composer-disclaimer"><span>{t('networkHint')}</span><span className="session-usage-meter" dir="ltr">{t('sessionUsageMeter', { tokens: usage.tokens })}{usage.cost > 0 ? ` · ${usage.currency && /^[A-Z]{3}$/.test(usage.currency) ? new Intl.NumberFormat(undefined, { style: 'currency', currency: usage.currency }).format(usage.cost) : `${usage.cost.toFixed(4)} ${usage.currency ?? ''}`}` : ''}</span></div>
       </div>
       {pickerOpen && activeProfile && session && <Suspense fallback={null}><ModelPicker key={`${session.id}:${activeProfile.id}`} profile={activeProfile} sessionId={session.id} currentModel={session.modelOverride ?? activeProfile.model} onClose={() => setPickerOpen(false)} /></Suspense>}
     </main>

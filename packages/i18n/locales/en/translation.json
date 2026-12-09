@@ -258,5 +258,22 @@
   "setupKeyHint": "Your key is used only to connect to this provider.",
   "setupModelFetchFailed": "Could not load models. You can enter a model name instead.",
   "setupDemo": "Try the demo",
-  "setupDemoHint": "Explore ForgeAI without connecting a provider."
+  "setupDemoHint": "Explore ForgeAI without connecting a provider.",
+  "conversationEfficiency": "Conversation efficiency",
+  "autoSummarize": "Summarize older messages automatically",
+  "summaryProfile": "Summary provider",
+  "summaryModel": "Low-cost summary model",
+  "windowMessages": "Recent messages to keep",
+  "summaryTokenLimit": "Maximum summary tokens",
+  "sessionTokenBudget": "Session token budget",
+  "sessionCostBudget": "Session cost budget (provider currency)",
+  "budgetWarningAt": "Warn at (%)",
+  "budgetHardStop": "Stop when the budget is reached",
+  "sessionUsageMeter": "{{tokens}} tokens in this chat",
+  "sessionBudgetWarning": "This chat is approaching its usage budget.",
+  "sessionBudgetReached": "This chat reached its usage budget. Increase or clear the budget to continue.",
+  "cacheReadTokens": "Cached input tokens",
+  "cacheCreationTokens": "Cache creation tokens",
+  "clearCache": "Clear cache",
+  "cacheCleared": "Local model and Markdown caches cleared."
 }

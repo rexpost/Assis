@@ -26,7 +26,10 @@ export class AnthropicProvider implements ProviderAdapter {
           model: request.profile.model,
           max_tokens: request.profile.maxTokens,
           temperature: request.profile.temperature,
-          system: request.systemPrompt ?? undefined,
+          system: request.systemPrompt ? [
+            { type: 'text', text: request.systemPrompt, cache_control: { type: 'ephemeral' } },
+            ...(request.systemSuffix ? [{ type: 'text', text: request.systemSuffix }] : []),
+          ] : request.systemSuffix ? [{ type: 'text', text: request.systemSuffix }] : undefined,
           messages,
           stream: true,
         }),
@@ -35,13 +38,13 @@ export class AnthropicProvider implements ProviderAdapter {
       await assertOk(response);
       for await (const data of readSse(response)) {
         if (data === '[DONE]') break;
-        let event: { type?: string; delta?: { type?: string; text?: string }; message?: { usage?: { input_tokens?: number } }; usage?: { output_tokens?: number } };
+        let event: { type?: string; delta?: { type?: string; text?: string }; message?: { usage?: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }; usage?: { output_tokens?: number } };
         try { event = JSON.parse(data) as typeof event; } catch { continue; }
         if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) {
           yield { type: 'text', text: event.delta.text };
         }
         if (event.type === 'message_start' && event.message?.usage) {
-          yield { type: 'usage', usage: { inputTokens: event.message.usage.input_tokens } };
+          yield { type: 'usage', usage: { inputTokens: event.message.usage.input_tokens, cacheReadTokens: event.message.usage.cache_read_input_tokens, cacheCreationTokens: event.message.usage.cache_creation_input_tokens } };
         }
         if (event.type === 'message_delta' && event.usage) {
           yield { type: 'usage', usage: { outputTokens: event.usage.output_tokens } };

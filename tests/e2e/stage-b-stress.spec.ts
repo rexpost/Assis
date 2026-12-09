@@ -45,3 +45,22 @@ test('long streaming response does not pull the reader back to the bottom', asyn
   const response = await page.locator('.message-assistant:last-child .stream-text').innerText();
   expect(response.length).toBeGreaterThan(5000);
 });
+
+test('session token budget warns and enforces the optional hard stop', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const profile = { id: 'p', name: 'Synthetic provider', kind: 'openai-compatible', baseUrl: location.origin + '/v1', model: 'text-test', customHeaders: {}, temperature: 0, maxTokens: 4096, timeoutMs: 30000 };
+    localStorage.setItem('forge-ai.onboarding-complete', '1');
+    localStorage.setItem('forge-ai.settings.v1', JSON.stringify({
+      profiles: [profile], activeProfileId: 'p', language: 'en', theme: 'dark', usePersianDigits: false, replyInUiLanguage: true,
+      conversation: { summaryEnabled: false, windowMessages: 40, maxSummaryTokens: 256, sessionTokenBudget: 10, warningPercent: 80, hardStop: true },
+    }));
+    localStorage.setItem('forge-ai.sessions.v1', JSON.stringify([{ id: 'budget', title: 'Budget', profileId: 'p', mode: 'chat-only', createdAt: 1, updatedAt: 2, pinned: false, messages: [
+      { id: 'u', role: 'user', content: 'Hello', status: 'complete', createdAt: 1 },
+      { id: 'a', role: 'assistant', content: 'Hello.', status: 'complete', createdAt: 2, usage: { inputTokens: 6, outputTokens: 4, totalTokens: 10 } },
+    ] }]));
+  });
+  await page.goto('/');
+  await expect(page.locator('.session-budget-note')).toContainText('reached its usage budget');
+  await expect(page.locator('.send-button')).toBeDisabled();
+});

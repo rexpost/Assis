@@ -34,7 +34,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ message, onRetry 
             {message.content ? message.status === 'streaming' ? <div className="stream-text" dir="auto">{message.content}</div> : <Suspense fallback={<div className="stream-text" dir="auto">{message.content}</div>}><MarkdownBody text={message.content} /></Suspense> : message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /></span> : message.attachments?.length ? null : <span className="muted">{t('emptyResponse')}</span>}
           </div>
         )}
-        {message.usage && <div className="usage-line">{t('tokenUsage')}: {usePersianDigits ? new Intl.NumberFormat('fa-IR').format(message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0))) : (message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0)))} {t('tokenUnit')}{message.usage.cost !== undefined ? ` · ${t('cost')}: ${formatCost(message.usage.cost, message.usage.currency)}` : ''}</div>}
+        {message.usage && <div className="usage-line">{t('tokenUsage')}: {usePersianDigits ? new Intl.NumberFormat('fa-IR').format(message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0))) : (message.usage.totalTokens ?? ((message.usage.inputTokens ?? 0) + (message.usage.outputTokens ?? 0)))} {t('tokenUnit')}{message.usage.cost !== undefined ? ` · ${t('cost')}: ${formatCost(message.usage.cost, message.usage.currency)}` : ''}{message.usage.cacheReadTokens ? ` · ${t('cacheReadTokens')}: ${message.usage.cacheReadTokens}` : ''}{message.usage.cacheCreationTokens ? ` · ${t('cacheCreationTokens')}: ${message.usage.cacheCreationTokens}` : ''}</div>}
       </div>
     </article>
   );

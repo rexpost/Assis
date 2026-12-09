@@ -24,14 +24,14 @@ export class GeminiProvider implements ProviderAdapter {
         method: 'POST', headers,
         body: JSON.stringify({
           contents,
-          ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+          ...(system || request.systemSuffix ? { systemInstruction: { parts: [ ...(system ? [{ text: system }] : []), ...(request.systemSuffix ? [{ text: request.systemSuffix }] : []) ] } } : {}),
           generationConfig: { temperature: request.profile.temperature, maxOutputTokens: request.profile.maxTokens },
         }),
         signal: timed.signal,
       });
       await assertOk(response);
       for await (const data of readSse(response)) {
-        let chunk: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } };
+        let chunk: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number; cachedContentTokenCount?: number } };
         try { chunk = JSON.parse(data) as typeof chunk; } catch { continue; }
         const text = chunk.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('');
         if (text) yield { type: 'text', text };
@@ -39,6 +39,7 @@ export class GeminiProvider implements ProviderAdapter {
           inputTokens: chunk.usageMetadata.promptTokenCount,
           outputTokens: chunk.usageMetadata.candidatesTokenCount,
           totalTokens: chunk.usageMetadata.totalTokenCount,
+          cacheReadTokens: chunk.usageMetadata.cachedContentTokenCount,
         } };
       }
       yield { type: 'done' };

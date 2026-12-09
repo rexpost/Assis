@@ -14,7 +14,7 @@ export default defineConfig({
     'highlight.js/lib/languages/javascript', 'highlight.js/lib/languages/json', 'highlight.js/lib/languages/python',
     'highlight.js/lib/languages/rust', 'highlight.js/lib/languages/sql', 'highlight.js/lib/languages/typescript',
     'highlight.js/lib/languages/xml', 'react-virtuoso', 'unified', 'remark-parse', 'remark-rehype',
-    'rehype-sanitize', 'hast-util-to-jsx-runtime', 'pdfjs-dist', 'pdfjs-dist/legacy/build/pdf.mjs', 'fflate', 'saxes',
+    'rehype-sanitize', 'hast-util-to-jsx-runtime', 'pdfjs-dist', 'pdfjs-dist/legacy/build/pdf.mjs', 'pdfjs-dist/legacy/build/pdf.worker.min.mjs', 'fflate', 'saxes',
   ] },
   clearScreen: false,
   server: { strictPort: true, port: 1420 },

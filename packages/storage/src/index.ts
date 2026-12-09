@@ -3,11 +3,32 @@ import type { ProviderProfile } from '@forge-ai/core';
 const SETTINGS_KEY = 'forge-ai.settings.v1';
 const SESSIONS_KEY = 'forge-ai.sessions.v1';
 
+export interface ConversationSettings {
+  summaryEnabled: boolean;
+  summaryProfileId?: string;
+  summaryModel?: string;
+  windowMessages: number;
+  maxSummaryTokens: number;
+  sessionTokenBudget?: number;
+  sessionCostBudget?: number;
+  warningPercent: number;
+  hardStop: boolean;
+}
+
+export const DEFAULT_CONVERSATION_SETTINGS: ConversationSettings = {
+  summaryEnabled: false,
+  windowMessages: 40,
+  maxSummaryTokens: 256,
+  warningPercent: 80,
+  hardStop: false,
+};
+
 export interface AppSettings {
   profiles: ProviderProfile[];
   activeProfileId: string;
   defaultProfileId?: string;
   modelPreferences?: Record<string, { favorites: string[]; recents: string[] }>;
+  conversation?: ConversationSettings;
   language: 'en' | 'fa';
   theme: 'system' | 'light' | 'dark';
   usePersianDigits: boolean;
@@ -46,7 +67,7 @@ export function loadSettings(fallback: AppSettings): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    return { ...fallback, ...parsed, profiles: parsed.profiles ?? fallback.profiles };
+    return { ...fallback, ...parsed, profiles: parsed.profiles ?? fallback.profiles, conversation: { ...DEFAULT_CONVERSATION_SETTINGS, ...parsed.conversation } };
   } catch { return fallback; }
 }
 

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
 import { ProviderError, type ModelInfo, type ProviderProfile } from '@forge-ai/core';
+import { DEFAULT_CONVERSATION_SETTINGS } from '@forge-ai/storage';
 import { secretStore } from '../../services';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
@@ -40,6 +41,8 @@ export function SettingsDialog() {
   const [keyLoading, setKeyLoading] = useState(true);
   const operation = useRef<AbortController | null>(null);
   const operationLock = useRef(false);
+  const conversation = settings.conversation ?? DEFAULT_CONVERSATION_SETTINGS;
+  const updateConversation = (patch: Partial<typeof conversation>) => patchSettings({ conversation: { ...conversation, ...patch } });
   const keyRef = saved?.secretRef ?? (saved ? `provider:${saved.id}` : undefined);
   const dirty = !saved || JSON.stringify(draft) !== JSON.stringify(saved) || headersText !== JSON.stringify(saved.customHeaders, null, 2) || Boolean(apiKey.trim()) || removeKey;
   useEffect(() => {
@@ -191,6 +194,16 @@ export function SettingsDialog() {
                 <label className="form-field"><span>{t('timeout')}</span><input dir="ltr" type="number" min="1" max="600" value={draft.timeoutMs / 1000} onChange={event => updateDraft('timeoutMs', Number(event.target.value) * 1000)} /></label>
                 <label className="form-field"><span>{t('reasoning')}</span><select disabled={draft.kind === 'anthropic' || draft.kind === 'gemini'} value={draft.reasoningEffort ?? ''} onChange={event => updateDraft('reasoningEffort', (event.target.value || undefined) as ProviderProfile['reasoningEffort'])}><option value="">{t('providerDefault')}</option><option value="low">{t('low')}</option><option value="medium">{t('medium')}</option><option value="high">{t('high')}</option></select></label>
                 <label className="form-field full"><span>{t('customHeaders')}</span><textarea dir="ltr" rows={3} value={headersText} onChange={event => setHeadersText(event.target.value)} spellCheck={false} /></label>
+                <div className="form-field full"><strong>{t('conversationEfficiency')}</strong></div>
+                <label className="check-setting form-field full"><input type="checkbox" checked={conversation.summaryEnabled} onChange={event => updateConversation({ summaryEnabled: event.target.checked })} />{t('autoSummarize')}</label>
+                <label className="form-field"><span>{t('summaryProfile')}</span><select value={conversation.summaryProfileId ?? ''} onChange={event => updateConversation({ summaryProfileId: event.target.value || undefined })}><option value="">{t('providerDefault')}</option>{settings.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label>
+                <label className="form-field"><span>{t('summaryModel')}</span><input dir="ltr" value={conversation.summaryModel ?? ''} onChange={event => updateConversation({ summaryModel: event.target.value || undefined })} /></label>
+                <label className="form-field"><span>{t('windowMessages')}</span><input dir="ltr" type="number" min="6" max="200" value={conversation.windowMessages} onChange={event => updateConversation({ windowMessages: Math.min(200, Math.max(6, Number(event.target.value) || 6)) })} /></label>
+                <label className="form-field"><span>{t('summaryTokenLimit')}</span><input dir="ltr" type="number" min="64" max="2048" value={conversation.maxSummaryTokens} onChange={event => updateConversation({ maxSummaryTokens: Math.min(2048, Math.max(64, Number(event.target.value) || 64)) })} /></label>
+                <label className="form-field"><span>{t('sessionTokenBudget')}</span><input dir="ltr" type="number" min="0" max="100000000" value={conversation.sessionTokenBudget ?? ''} onChange={event => updateConversation({ sessionTokenBudget: event.target.value === '' ? undefined : Math.max(0, Number(event.target.value)) })} /></label>
+                <label className="form-field"><span>{t('sessionCostBudget')}</span><input dir="ltr" type="number" min="0" step="0.01" value={conversation.sessionCostBudget ?? ''} onChange={event => updateConversation({ sessionCostBudget: event.target.value === '' ? undefined : Math.max(0, Number(event.target.value)) })} /></label>
+                <label className="form-field"><span>{t('budgetWarningAt')}</span><input dir="ltr" type="number" min="50" max="100" value={conversation.warningPercent} onChange={event => updateConversation({ warningPercent: Math.min(100, Math.max(50, Number(event.target.value) || 80)) })} /></label>
+                <label className="check-setting form-field full"><input type="checkbox" checked={conversation.hardStop} onChange={event => updateConversation({ hardStop: event.target.checked })} />{t('budgetHardStop')}</label>
               </div>
             </fieldset>
           </details>
@@ -216,6 +229,7 @@ export function SettingsDialog() {
                 {saved && <><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></>}
                 <p className="muted">{t('testConnectionHint')}</p>
                 <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('test')}>{t('testConnection')}</button>
+                <button className="secondary-button" type="button" onClick={() => { modelCache.clear(); setModels([]); void import('../chat/MarkdownBody').then(module => { module.clearMarkdownCache(); setStatus({ kind: 'success', message: t('cacheCleared') }); }); }}>{t('clearCache')}</button>
                 {saved && settings.profiles.length > 1 && <button className="danger-ghost" disabled={busy} onClick={() => void remove()}><Trash2 size={15} />{t('deleteProfile')}</button>}
                 {busy && operation.current && <button className="secondary-button" onClick={() => operation.current?.abort()}>{t('stop')}</button>}
               </div>

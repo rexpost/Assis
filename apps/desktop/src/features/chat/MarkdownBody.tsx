@@ -9,6 +9,7 @@ let nextId = 0;
 const inflight = new Map<number, (tree: Tree | null) => void>();
 const cache = new Map<string, Promise<Tree | null>>();
 let cachedChars = 0;
+export function clearMarkdownCache() { cache.clear(); cachedChars = 0; }
 function parseMarkdown(text: string): Promise<Tree | null> {
   const existing = cache.get(text);
   if (existing) { cache.delete(text); cache.set(text, existing); return existing; }
