@@ -37,3 +37,16 @@ Run 48250243414 failed during baseline keyboard automation. Replaced locator typ
 ## Run 48251612823
 
 Baseline typing passed; stream completion timed out. Added keyboard submission and HTTP diagnostics. Full benchmark and Stage A remain unverified.
+
+## Actual verifier results
+
+
+Baseline corrected with guarded language updates, memoized messages and batched streaming before measurement.
+- Base lint/typecheck/unit/i18n/build/security checks: passed.
+- Baseline benchmark: completed; see baseline.json and baseline.md.
+- A1: patch, lint/typecheck/unit/i18n/build/security and browser suite passed.
+- A1 synthetic performance regression gate: passed.
+- A2: patch, lint/typecheck/unit/i18n/build/security and browser suite passed.
+- A3: patch, lint/typecheck/unit/i18n/build/security and browser suite passed.
+- A4: patch, lint/typecheck/unit/i18n/build/security and browser suite passed.
+- A4 final synthetic performance and layout budgets: passed.
