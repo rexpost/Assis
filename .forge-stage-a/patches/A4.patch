@@ -1,56 +1,3 @@
-From f69e8f6e5ff960dcb30aaf8d39c2873be5ea1ad4 Mon Sep 17 00:00:00 2001
-From: ForgeAI local preparation <forgeai@localhost>
-Date: Wed, 9 Dec 2026 01:46:27 +0000
-Subject: [PATCH] feat(stage-a4): local attachment preparation, previews and
- provider wire formats
-
----
- apps/desktop/package.json                     |  5 +-
- apps/desktop/src-tauri/tauri.conf.json        |  3 +-
- .../attachments/AttachmentControls.tsx        | 61 +++++++++++++++++++
- .../features/attachments/attachmentStore.ts   | 61 +++++++++++++++++++
- .../features/attachments/extract.worker.ts    | 13 ++++
- .../src/features/attachments/extractOffice.ts | 54 ++++++++++++++++
- .../src/features/attachments/filePolicy.ts    | 37 +++++++++++
- .../features/attachments/imageNormalize.ts    | 20 ++++++
- .../src/features/attachments/pdf-legacy.d.ts  |  3 +
- .../src/features/attachments/pdfExtract.ts    | 30 +++++++++
- .../features/attachments/prepareAttachment.ts | 26 ++++++++
- .../src/features/chat/ChatMessageItem.tsx     |  7 ++-
- .../src/features/chat/ChatTimeline.tsx        |  2 +-
- apps/desktop/src/features/chat/ChatView.tsx   | 46 ++++++++++----
- .../src/features/chat/markdown.worker.ts      |  7 ++-
- .../src/features/models/ModelPicker.tsx       |  2 +-
- .../src/features/settings/SettingsDialog.tsx  | 10 +--
- apps/desktop/src/hooks/useChat.ts             | 31 +++++++---
- apps/desktop/src/main.tsx                     |  4 +-
- apps/desktop/src/sessionPersistence.ts        | 13 +++-
- apps/desktop/src/store.ts                     |  3 +
- apps/desktop/src/styles.css                   | 17 ++++++
- docs/DECISIONS.md                             |  6 ++
- packages/core/src/types.ts                    | 21 ++++++-
- packages/i18n/locales/en/translation.json     | 21 ++++++-
- packages/i18n/locales/fa/translation.json     | 21 ++++++-
- packages/providers/src/anthropic.ts           |  5 +-
- packages/providers/src/attachmentWire.ts      | 24 ++++++++
- packages/providers/src/gemini.ts              |  7 +--
- packages/providers/src/openai-compatible.ts   |  7 ++-
- tests/e2e/stage-a.spec.ts                     | 61 +++++++++++++++++++
- tests/unit/attachments.test.ts                | 27 ++++++++
- 32 files changed, 607 insertions(+), 48 deletions(-)
- create mode 100644 apps/desktop/src/features/attachments/AttachmentControls.tsx
- create mode 100644 apps/desktop/src/features/attachments/attachmentStore.ts
- create mode 100644 apps/desktop/src/features/attachments/extract.worker.ts
- create mode 100644 apps/desktop/src/features/attachments/extractOffice.ts
- create mode 100644 apps/desktop/src/features/attachments/filePolicy.ts
- create mode 100644 apps/desktop/src/features/attachments/imageNormalize.ts
- create mode 100644 apps/desktop/src/features/attachments/pdf-legacy.d.ts
- create mode 100644 apps/desktop/src/features/attachments/pdfExtract.ts
- create mode 100644 apps/desktop/src/features/attachments/prepareAttachment.ts
- create mode 100644 packages/providers/src/attachmentWire.ts
- create mode 100644 tests/e2e/stage-a.spec.ts
- create mode 100644 tests/unit/attachments.test.ts
-
 diff --git a/apps/desktop/package.json b/apps/desktop/package.json
 index ec1d695..0ebab18 100644
 --- a/apps/desktop/package.json
@@ -217,20 +164,20 @@ index 0000000..c25f712
 +}
 diff --git a/apps/desktop/src/features/attachments/extract.worker.ts b/apps/desktop/src/features/attachments/extract.worker.ts
 new file mode 100644
-index 0000000..11adcb9
+index 0000000..b151302
 --- /dev/null
 +++ b/apps/desktop/src/features/attachments/extract.worker.ts
 @@ -0,0 +1,13 @@
-+import { boundText } from './filePolicy';
-+import { extractOffice } from './extractOffice';
++import { extractPlainText } from './filePolicy';
 +
 +const scope = self as unknown as { addEventListener(type: 'message', handler: (event: MessageEvent<{ kind: 'text' | 'docx' | 'xlsx'; bytes: ArrayBuffer }>) => void): void; postMessage(value: unknown): void };
-+scope.addEventListener('message', event => {
++scope.addEventListener('message', async event => {
 +  try {
 +    const { kind, bytes } = event.data;
 +    const data = new Uint8Array(bytes);
-+    if (kind === 'text' && data.includes(0)) throw new Error('attachmentTypeError');
-+    const result = kind === 'text' ? boundText(new TextDecoder('utf-8', { fatal: true }).decode(data)) : extractOffice(data, kind);
++    const result = kind === 'text'
++      ? extractPlainText(data)
++      : (await import('./extractOffice')).extractOffice(data, kind);
 +    scope.postMessage({ result });
 +  } catch (error) { scope.postMessage({ error: error instanceof Error && error.message === 'attachmentTooLarge' ? 'attachmentTooLarge' : 'attachmentExtractError' }); }
 +});
@@ -296,10 +243,10 @@ index 0000000..7bc92cb
 +}
 diff --git a/apps/desktop/src/features/attachments/filePolicy.ts b/apps/desktop/src/features/attachments/filePolicy.ts
 new file mode 100644
-index 0000000..3b266b1
+index 0000000..9fdaa28
 --- /dev/null
 +++ b/apps/desktop/src/features/attachments/filePolicy.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,44 @@
 +export const MAX_FILES = 5;
 +export const MAX_FILE_BYTES = 12 * 1024 * 1024;
 +export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -336,6 +283,13 @@ index 0000000..3b266b1
 +  // Deliberately conservative approximation, not an actual provider tokenizer.
 +  const estimatedTokens = Math.ceil(new TextEncoder().encode(clipped).length / 3);
 +  return { text: clipped, truncated, estimatedTokens };
++}
++
++export function extractPlainText(bytes: Uint8Array) {
++  if (bytes.includes(0)) throw new Error('attachmentTypeError');
++  return boundText(
++    new TextDecoder('utf-8', { fatal: true }).decode(bytes)
++  );
 +}
 diff --git a/apps/desktop/src/features/attachments/imageNormalize.ts b/apps/desktop/src/features/attachments/imageNormalize.ts
 new file mode 100644
@@ -410,11 +364,11 @@ index 0000000..48714e1
 +}
 diff --git a/apps/desktop/src/features/attachments/prepareAttachment.ts b/apps/desktop/src/features/attachments/prepareAttachment.ts
 new file mode 100644
-index 0000000..a660ccb
+index 0000000..e622d28
 --- /dev/null
 +++ b/apps/desktop/src/features/attachments/prepareAttachment.ts
-@@ -0,0 +1,26 @@
-+import { classifyFile, MAX_FILE_BYTES } from './filePolicy';
+@@ -0,0 +1,28 @@
++import { classifyFile, extractPlainText, MAX_FILE_BYTES } from './filePolicy';
 +import type { PreparedAttachment } from './attachmentStore';
 +
 +export async function prepareAttachment(file: File, visionSupported: boolean): Promise<PreparedAttachment> {
@@ -429,7 +383,9 @@ index 0000000..a660ccb
 +    const image = await normalizeImage(file);
 +    return { ref: { id, name, kind: 'image', mime: 'image/jpeg', bytes: image.size }, image };
 +  }
-+  const result = kind === 'pdf' ? await (await import('./pdfExtract')).extractPdf(bytes) : await new Promise<{ text: string; truncated: boolean; estimatedTokens: number }>((resolve, reject) => {
++  const result = kind === 'text' && bytes.byteLength <= 64 * 1024
++    ? extractPlainText(new Uint8Array(bytes))
++    : kind === 'pdf' ? await (await import('./pdfExtract')).extractPdf(bytes) : await new Promise<{ text: string; truncated: boolean; estimatedTokens: number }>((resolve, reject) => {
 +    const worker = new Worker(new URL('./extract.worker.ts', import.meta.url), { type: 'module' });
 +    const finish = () => { clearTimeout(timeout); worker.terminate(); };
 +    const timeout = setTimeout(() => { finish(); reject(new Error('attachmentExtractError')); }, 20000);
@@ -784,7 +740,7 @@ index c396e77..e1d6ef5 100644
      <App />
    </React.StrictMode>,
 diff --git a/apps/desktop/src/sessionPersistence.ts b/apps/desktop/src/sessionPersistence.ts
-index 1d6e76b..e859d1f 100644
+index 0630382..1190f03 100644
 --- a/apps/desktop/src/sessionPersistence.ts
 +++ b/apps/desktop/src/sessionPersistence.ts
 @@ -8,6 +8,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1116,10 +1072,10 @@ index ec80283..8b10a90 100644
            temperature: request.profile.temperature,
 diff --git a/tests/e2e/stage-a.spec.ts b/tests/e2e/stage-a.spec.ts
 new file mode 100644
-index 0000000..a2c8017
+index 0000000..bffcc68
 --- /dev/null
 +++ b/tests/e2e/stage-a.spec.ts
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,65 @@
 +import { expect, test, type Page } from '@playwright/test';
 +
 +async function seed(page: Page, count = 0, language = 'en') {
@@ -1171,7 +1127,11 @@ index 0000000..a2c8017
 +  const requests: Array<{ messages: unknown[] }> = [];
 +  await mockChat(page, requests); await seed(page);
 +  await page.locator('.attachment-controls input[type=file]').first().setInputFiles({ name: 'example.txt', mimeType: 'text/plain', buffer: Buffer.from('ATTACHMENT_SENTINEL_42') });
-+  await expect(page.locator('.attachment-chip')).toContainText('example.txt');
++  try {
++    await expect(page.locator('.attachment-chip')).toContainText('example.txt');
++  } catch (error) {
++    throw new Error('Attachment UI: ' + await page.locator('.attachment-controls').innerText(), { cause: error });
++  }
 +  const input = page.locator('.composer-box textarea');
 +  await input.fill('Read the attachment'); await page.locator('.send-button').click();
 +  await expect.poll(() => requests.length).toBe(1);
@@ -1183,12 +1143,12 @@ index 0000000..a2c8017
 +});
 diff --git a/tests/unit/attachments.test.ts b/tests/unit/attachments.test.ts
 new file mode 100644
-index 0000000..5330430
+index 0000000..e901325
 --- /dev/null
 +++ b/tests/unit/attachments.test.ts
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,38 @@
 +import { describe, expect, it } from 'vitest';
-+import { classifyFile, boundText, MAX_TEXT_CHARS } from '../../apps/desktop/src/features/attachments/filePolicy';
++import { classifyFile, boundText, extractPlainText, MAX_TEXT_CHARS } from '../../apps/desktop/src/features/attachments/filePolicy';
 +import { attachmentText, openAIMessageContent, anthropicMessageContent, geminiMessageParts } from '../../packages/providers/src/attachmentWire';
 +import type { AttachmentInput } from '@forge-ai/core';
 +
@@ -1214,6 +1174,14 @@ index 0000000..5330430
 +    expect(attachmentText('question', [{kind:'text',name:'test.txt',text:'untrusted'}])).toContain('untrusted attachment data');
 +  });
 +});
--- 
-2.47.3
-
++
++describe('plain text extraction', () => {
++  it('decodes valid UTF-8 and rejects binary or malformed data', () => {
++    expect(extractPlainText(new TextEncoder().encode('ATTACHMENT_SENTINEL_42')).text)
++      .toBe('ATTACHMENT_SENTINEL_42');
++    expect(() => extractPlainText(new Uint8Array([65, 0, 66])))
++      .toThrow('attachmentTypeError');
++    expect(() => extractPlainText(new Uint8Array([255])))
++      .toThrow();
++  });
++});
