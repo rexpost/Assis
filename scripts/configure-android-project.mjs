@@ -129,20 +129,18 @@ if (signingEnabled) {
     gradle = `${gradle.slice(0, open + 1)}\n        getByName("release") { signingConfig = signingConfigs.getByName("forgeAiRelease") }${gradle.slice(open + 1)}`;
   }
 } else {
-  // The release variant is optimized, but remains locally installable when
-  // Play Store upload credentials are not configured. Never use --debug for
-  // this build: that selects Cargo's unoptimized dev profile.
+  // Use the optimized release variant while keeping local APKs installable.
+  // The debug keystore is for local testing only, never Play Store publishing.
   const debugReleaseSigning = 'signingConfig = signingConfigs.getByName("debug")';
-  const releaseBlock = /getByName\\("release"\\)\\s*\\{/m;
+  const releaseBlock = /getByName\("release"\)\s*\{/m;
   if (!gradle.includes(debugReleaseSigning) && releaseBlock.test(gradle)) {
-    gradle = gradle.replace(releaseBlock, (match) => `${match}\\n            ${debugReleaseSigning}`);
+    gradle = gradle.replace(releaseBlock, (match) => `${match}\n            ${debugReleaseSigning}`);
   } else if (!gradle.includes(debugReleaseSigning)) {
     const buildTypes = gradle.indexOf('buildTypes {');
     if (buildTypes < 0) throw new Error('Could not find buildTypes block to attach local release signing configuration.');
     const open = gradle.indexOf('{', buildTypes);
-    gradle = `${gradle.slice(0, open + 1)}\\n        getByName("release") { ${debugReleaseSigning} }${gradle.slice(open + 1)}`;
+    gradle = `${gradle.slice(0, open + 1)}\n        getByName("release") { ${debugReleaseSigning} }${gradle.slice(open + 1)}`;
   }
-}
 }
 
 // Source is checked in outside gen/android so Tauri init cannot erase it.
