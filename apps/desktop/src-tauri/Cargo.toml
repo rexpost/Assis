@@ -23,3 +23,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "linux-
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# Release APKs must not ship Rust debug information or symbol tables.
+strip = "symbols"
