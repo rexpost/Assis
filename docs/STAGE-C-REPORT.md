@@ -53,3 +53,33 @@ npm run build:desktop
 ```
 
 Then use `docs/ANDROID-STORAGE-TEST.md` for every manual Android item and run the existing Release workflow against a correctly integrated C0 branch. For the actual remote history, fetch `origin/stage-b-candidate` and cherry-pick the C0 commit onto a new local branch from that ref; review the known lockfile deletion (keep the remote regenerated lockfile if unchanged) and resolve any overlapping baseline lint edits. The ZIP is a complete repo, not a patch. Do not claim C0 complete or remove warnings until gates and device tests pass.
+
+## Follow-up run (this delivery) — status per numbered item
+
+This run did not complete the full seven-item scope. Nothing here was compiled for Android or Rust, and no device was used. Items are listed honestly; "not done" items were not started or only partly built.
+
+1. **C0 follow-ups — partial.**
+   - Done: optional passphrase-encrypted settings export/import (`apps/desktop/src/features/settings/encryptedBackup.ts`). PBKDF2-SHA-256 (default 600k iterations, stored in file) + AES-256-GCM, fresh salt and IV per export, header bound as AES-GCM additional data, wrong-passphrase and tamper errors map to one code. Verified by 8 Vitest tests (round trip, wrong passphrase, KDF tamper, ciphertext tamper, malformed file, bad iteration range, short passphrase).
+   - Not done: Keystore key bound to user authentication via BiometricPrompt CryptoObject and key-invalidation handling. Unverified and not implemented.
+2. **Agent core — not done.** Phase 2 remains the policy kernel described in `docs/PHASE2-REPORT.md`. No native tools, staged writes, command execution, checkpoints or undo were built.
+3. **Android workspace (SAF), Termux bridge, remote pairing — not done.** The "chat-only" wording is unchanged because nothing above has been implemented.
+4. **Token/cache work — partial.**
+   - Done: head/tail tool-output truncation helper (`packages/core/src/truncate.ts`) with explicit omitted-character markers, 3 Vitest tests.
+   - Not done: bounded grep/list, ranged reads, unchanged-file hash markers, edit diffs, caches with invalidation and size caps, "Clear cache" for them, response cache, Gemini cached content.
+5. **Device actions — not done.** No Kotlin device plugin, runtime permissions, voice, contacts or calls. `docs/ANDROID-PERMISSIONS.md` not written.
+6. **Languages (ar, tr, ru, zh-CN, es, fr, de, hi, ur, pt-BR) — not done.** Only en and fa exist; i18n parity is 319 keys each.
+7. **CI/docs — not done.** No Gradle/Maven 429 retry, no per-device checklists, no new plugin tests.
+
+## Verification run in this delivery
+
+- `npm run i18n:check`: en 319 keys OK, fa 319 keys OK.
+- `npx vitest run`: 11 files, 44 tests passed (includes new encrypted-backup and truncation tests).
+- `node --test tests/security/*.test.mjs`: 11/11 passed.
+- ESLint on every changed TS file: clean.
+- Isolated strict `tsc` on the two new core/storage-level modules: clean. `tsc` on `SettingsDialog.tsx` was not run; it depends on the full workspace type packages, which are not available in this environment.
+
+## Unverified
+
+- Playwright E2E (not run; the new settings UI was not exercised in a browser).
+- Full `npm run typecheck`, `npm run build`, Tauri/Rust compilation, Gradle/APK build, Keystore/biometric behaviour, and all device tests.
+- The encrypted export UI path in `SettingsDialog.tsx` has not been exercised in a browser.
