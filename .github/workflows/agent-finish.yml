@@ -105,7 +105,11 @@ jobs:
             if [ -s "$RUNNER_TEMP/gate.log" ]; then
               prompt="$prompt"$'\n\n'"The last verification failed. Fix these errors, then rerun the checks until they pass:"$'\n'"$(tail -c 7000 "$RUNNER_TEMP/gate.log")"
             fi
-            timeout 3000 opencode run -m "freemodel/${FREEMODEL_MODEL}" "$prompt" || true
+            for try in 1 2 3 4 5 6 7 8; do
+              timeout 3000 opencode run -m "freemodel/$FREEMODEL_MODEL" "$prompt" 2>&1 | tee "$RUNNER_TEMP/oc.log" || true
+              grep -q -E "ECONNREFUSED|Cannot connect to API" "$RUNNER_TEMP/oc.log" || break
+              echo "relay unreachable, waiting 120s before retry $try"; sleep 120
+            done
             git add -A && git commit -qm "agent: attempt $attempt" || true
             if gate; then echo "GATE PASSED"; break; fi
             echo "--- gate failed, last lines ---"; tail -n 25 "$RUNNER_TEMP/gate.log"
