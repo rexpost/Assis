@@ -1,3 +1,4 @@
+import { secretErrorKey } from '@forge-ai/storage';
 import { useEffect, useRef, useState } from 'react';
 import { Bot, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -93,7 +94,7 @@ export function OnboardingDialog() {
       setOpen(false);
     } catch (error) {
       const key = error instanceof Error && error.message === 'INVALID_URL' ? 'invalidBaseUrl' : error instanceof Error && error.message === 'memorySecureStorageUnavailable' ? 'memorySecureStorageUnavailable' : 'saveKeyFailed';
-      setStatus(t(key));
+      setStatus(t(secretErrorKey(error, key)));
     }
   };
 

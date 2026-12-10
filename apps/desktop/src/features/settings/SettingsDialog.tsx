@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
 import { ProviderError, type ModelInfo, type ProviderProfile } from '@forge-ai/core';
-import { DEFAULT_CONVERSATION_SETTINGS } from '@forge-ai/storage';
-import { secretStore } from '../../services';
+import { DEFAULT_CONVERSATION_SETTINGS, secretErrorKey } from '@forge-ai/storage';
+import { secretStore, androidSecretAuthentication } from '../../services';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
+import { exportSettings, importSettings } from './settingsBackup';
 import { providerErrorKey } from './profileErrors';
 import { modelCache } from '../models/modelCache';
 import { fetchSavedModels } from '../models/modelService';
@@ -40,6 +41,16 @@ export function SettingsDialog() {
   const [status, setStatus] = useState<{ kind: 'success' | 'error' | 'busy'; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (androidSecretAuthentication.supported) void androidSecretAuthentication.get().then(setAuthEnabled).catch(() => setAuthEnabled(null));
+  }, []);
+  const toggleAuthentication = async (enabled: boolean) => {
+    setBusy(true);
+    try { await androidSecretAuthentication.set(enabled); setAuthEnabled(enabled); }
+    catch (error) { setStatus({ kind: 'error', message: t(secretErrorKey(error, 'secretAuthenticationFailed')) }); }
+    finally { setBusy(false); }
+  };
   const [keyLoading, setKeyLoading] = useState(true);
   const operation = useRef<AbortController | null>(null);
   const operationLock = useRef(false);
@@ -50,11 +61,11 @@ export function SettingsDialog() {
   useEffect(() => {
     let active = true;
     setKeyLoading(true); setHasKey(false);
-    void (keyRef ? secretStore.get(keyRef) : Promise.resolve(null)).then(key => { if (active) setHasKey(Boolean(key)); }).catch(() => {
-      if (active) setStatus({ kind: 'error', message: t('keyReadFailed') });
+    void (keyRef ? secretStore.has(keyRef) : Promise.resolve(false)).then(key => { if (active) { setHasKey(key); if (!key && saved?.secretRef) setStatus({ kind: 'error', message: t('secretKeyInvalidated') }); } }).catch(error => {
+      if (active) setStatus({ kind: 'error', message: t(secretErrorKey(error, 'keyReadFailed')) });
     }).finally(() => { if (active) setKeyLoading(false); });
     return () => { active = false; };
-  }, [keyRef, t]);
+  }, [keyRef, saved?.secretRef, t]);
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => {
     if (!dirty) return;
@@ -126,7 +137,7 @@ export function SettingsDialog() {
         if (!received) throw new ProviderError('malformed_response', 'empty response');
         if (!controller.signal.aborted) setStatus({ kind: 'success', message: t('chatConnectionOk') });
       }
-    } catch (error) { if (!controller.signal.aborted) setStatus({ kind: 'error', message: t(providerErrorKey(error, kind === 'models')) }); }
+    } catch (error) { if (!controller.signal.aborted) setStatus({ kind: 'error', message: t(secretErrorKey(error, providerErrorKey(error, kind === 'models'))) }); }
     finally { if (controller.signal.aborted) setStatus(null); operationLock.current = false; operation.current = null; setBusy(false); }
   };
   const save = async () => {
@@ -141,8 +152,8 @@ export function SettingsDialog() {
       upsertProfile(profile);
       loadDraft(profile);
       setHasKey(Boolean(apiKey.trim()) || (!removeKey && hasKey));
-      setStatus({ kind: 'success', message: t(apiKey.trim() ? (secretStore.persistent ? 'apiKeyStored' : 'apiKeyMemoryOnly') : 'profileSaved') });
-    } catch { setStatus({ kind: 'error', message: t('saveKeyFailed') }); }
+      setStatus({ kind: 'success', message: t(apiKey.trim() ? (secretStore.protection === 'native' ? 'apiKeyStored' : 'browserKeyStored') : 'profileSaved') });
+    } catch (error) { setStatus({ kind: 'error', message: t(secretErrorKey(error, 'saveKeyFailed')) }); }
     finally { setBusy(false); operationLock.current = false; }
   };
   const remove = async () => {
@@ -154,8 +165,27 @@ export function SettingsDialog() {
       modelCache.invalidate(saved.id);
       removeProfile(saved.id);
       const next = useAppStore.getState().settings.profiles[0]!; loadDraft(next);
-    } catch { setStatus({ kind: 'error', message: t('keyDeleteFailed') }); }
+    } catch (error) { setStatus({ kind: 'error', message: t(secretErrorKey(error, 'keyDeleteFailed')) }); }
     finally { setBusy(false); operationLock.current = false; }
+  };
+  const backupInput = useRef<HTMLInputElement>(null);
+  const exportBackup = () => {
+    try {
+      const url = URL.createObjectURL(new Blob([exportSettings(settings)], { type: 'application/json' }));
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'forgeai-settings.json'; anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { setStatus({ kind: 'error', message: t('settingsBackupFailed') }); }
+  };
+  const importBackup = async (file: File) => {
+    if (file.size > 1024 * 1024 || !mayDiscard() || !window.confirm(t('settingsBackupConfirm'))) return;
+    setBusy(true);
+    try {
+      const next = importSettings(await file.text(), useAppStore.getState().settings);
+      useAppStore.getState().setSettings(next);
+      await i18n.changeLanguage(next.language);
+      setStatus({ kind: 'success', message: t('settingsBackupSuccess') });
+    } catch { setStatus({ kind: 'error', message: t('settingsBackupError') }); }
+    finally { setBusy(false); }
   };
   const duplicate = () => {
     if (!saved || !mayDiscard()) return;
@@ -174,7 +204,7 @@ export function SettingsDialog() {
                 {(hasKey || Boolean(saved?.secretRef)) && !replaceKey && !removeKey ? <div className="secret-input"><input dir="ltr" type="password" readOnly value="••••••••" aria-label={t('apiKey')} /><button type="button" onClick={() => setReplaceKey(true)}>{t('replaceKey')}</button><button type="button" onClick={() => setRemoveKey(true)}>{t('removeKey')}</button></div>
                   : removeKey ? <div className="profile-actions"><span>{t('keyWillBeRemoved')}</span><button className="secondary-button" onClick={() => setRemoveKey(false)}>{t('cancel')}</button></div>
                   : <div className="secret-input"><input dir="ltr" aria-label={t('apiKey')} type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} autoComplete="new-password" placeholder={t('optional')} />{replaceKey && <button type="button" onClick={() => { setReplaceKey(false); setApiKey(''); }}>{t('cancel')}</button>}</div>}
-                <small>{secretStore.persistent ? t('apiKeyHint') : capabilities.isAndroid ? t('androidApiKeyHint') : t('keyStorageWarning')}</small>
+                <small>{secretStore.protection === 'native' ? t('apiKeyHint') : t('keyStorageWarning')}</small>
               </div>
               <label className="form-field full"><span>{t('modelName')}</span><input dir="ltr" value={draft.model} onChange={event => updateDraft('model', event.target.value)} list="model-options" /><datalist id="model-options">{models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}</datalist></label>
               <div className="settings-simple-models form-field full">
@@ -229,6 +259,10 @@ export function SettingsDialog() {
               </aside>
               <div className="settings-more-actions">
                 {saved && <><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></>}
+                {androidSecretAuthentication.supported && <label className="check-setting"><input type="checkbox" checked={authEnabled === true} disabled={busy || authEnabled === null} onChange={event => void toggleAuthentication(event.target.checked)} />{t('secretAuthenticationToggle')}</label>}
+                <button className="secondary-button" type="button" disabled={busy} onClick={exportBackup}>{t('settingsBackupExport')}</button>
+                <button className="secondary-button" type="button" disabled={busy} onClick={() => backupInput.current?.click()}>{t('settingsBackupImport')}</button>
+                <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importBackup(file); }} />
                 <p className="muted">{t('testConnectionHint')}</p>
                 <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('test')}>{t('testConnection')}</button>
                 <button className="secondary-button" type="button" onClick={() => setMemoryOpen(true)}>{t('memoryTitle')}</button>

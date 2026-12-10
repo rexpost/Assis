@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const projectRoot = process.env.TAURI_ANDROID_PROJECT_PATH
   ? path.resolve(process.env.TAURI_ANDROID_PROJECT_PATH)
@@ -129,11 +130,36 @@ if (signingEnabled) {
   }
 }
 
+// Source is checked in outside gen/android so Tauri init cannot erase it.
+const biometric = 'implementation("androidx.biometric:biometric:1.1.0")';
+if (!gradle.includes(biometric)) {
+  if (/\bdependencies\s*\{/.test(gradle)) gradle = gradle.replace(/\bdependencies\s*\{/, match => `${match}\n    ${biometric}`);
+  else gradle += `\n dependencies { ${biometric} }\n`;
+}
+const main = path.join(projectRoot, 'app', 'src', 'main');
+const kotlin = path.join(main, 'java', 'com', 'forgeai', 'app');
+await fs.mkdir(kotlin, { recursive: true });
+await fs.copyFile(fileURLToPath(new URL('../apps/desktop/src-tauri/android-secure-store/SecureStorePlugin.kt', import.meta.url)), path.join(kotlin, 'SecureStorePlugin.kt'));
+for (const [folder, filename, content] of [
+  ['values', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">Unlock ForgeAI saved credentials</string></resources>'],
+  ['values-fa', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">باز کردن قفل اطلاعات ورود ذخیره‌شده فورج‌اِی‌آی</string></resources>'],
+  ['xml', 'forge_data_extraction.xml', '<data-extraction-rules><cloud-backup><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></cloud-backup><device-transfer><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></device-transfer></data-extraction-rules>'],
+  ['xml', 'forge_backup.xml', '<full-backup-content><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></full-backup-content>'],
+]) {
+  const destination = path.join(main, 'res', folder);
+  await fs.mkdir(destination, { recursive: true });
+  await fs.writeFile(path.join(destination, filename), content);
+}
 await fs.writeFile(gradleFile, gradle);
 let manifest = await fs.readFile(manifestFile, 'utf8');
 if (!manifest.includes('android.permission.INTERNET')) {
   manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.INTERNET" />');
 }
+if (!manifest.includes('android.permission.USE_BIOMETRIC')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC" />');
+manifest = manifest.replace(/<application\b([^>]*?)(\/?)>/, (_, attrs, close) => {
+  const cleaned = attrs.replace(/\s+android:(?:dataExtractionRules|fullBackupContent)="[^"]*"/g, '');
+  return `<application${cleaned} android:dataExtractionRules="@xml/forge_data_extraction" android:fullBackupContent="@xml/forge_backup"${close}>`;
+});
 await fs.writeFile(manifestFile, manifest);
 
 for (const [label, expected] of [

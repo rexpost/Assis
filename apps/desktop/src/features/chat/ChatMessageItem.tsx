@@ -11,6 +11,7 @@ function formatCost(cost: number, currency?: string): string {
 }
 
 const errorKeys: Record<string, string> = {
+  secretKeyInvalidated: 'secretKeyInvalidated', secretAuthenticationFailed: 'secretAuthenticationFailed', secretStorageUnavailable: 'secretStorageUnavailable',
   network: 'errorNetworkCors', timeout: 'errorTimeout', unauthorized: 'errorUnauthorized',
   rate_limit: 'errorRateLimit', invalid_request: 'errorInvalidRequest', http_error: 'errorHttp',
   malformed_response: 'errorMalformed', unsupported: 'errorUnsupported', vision_unsupported: 'visionRequired', attachment_unavailable: 'attachmentUnavailable',

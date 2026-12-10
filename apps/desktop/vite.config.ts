@@ -7,7 +7,7 @@ export default defineConfig({
   worker: { format: 'es' },
   optimizeDeps: { include: [
     '@forge-ai/config', '@forge-ai/core', '@forge-ai/i18n', '@forge-ai/providers', '@forge-ai/storage',
-    '@tauri-apps/api', '@tauri-apps/plugin-http', '@fontsource-variable/vazirmatn', 'i18next', 'lucide-react',
+    '@tauri-apps/api', '@tauri-apps/api/core', '@tauri-apps/plugin-http', '@fontsource-variable/vazirmatn', 'i18next', 'lucide-react',
     'react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react-i18next', 'react-markdown',
     'rehype-highlight', 'remark-gfm', 'zustand', 'zustand/react/shallow', 'zod', 'highlight.js',
     'highlight.js/lib/core', 'highlight.js/lib/languages/bash', 'highlight.js/lib/languages/css',

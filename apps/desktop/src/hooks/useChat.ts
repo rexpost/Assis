@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { getProvider } from '@forge-ai/providers';
-import { DEFAULT_CONVERSATION_SETTINGS } from '@forge-ai/storage';
+import { DEFAULT_CONVERSATION_SETTINGS, secretErrorKey } from '@forge-ai/storage';
 import { ProviderError, type AttachmentRef, type ChatMessage, type ProviderErrorCode, type ProviderProfile, type TokenUsage } from '@forge-ai/core';
 import { secretStore } from '../services';
 import { useAppStore } from '../store';
@@ -148,6 +148,7 @@ export function useChat() {
       if (attachments.some(item => item.kind === 'image') && modelCache.get(savedProfile)?.find(model => model.id === profile.model)?.supportsVision !== true) throw new ProviderError('vision_unsupported', 'Image capability unknown or unsupported');
       const attachmentInputs = await loadAttachmentInputs(attachments).catch(() => { throw new ProviderError('attachment_unavailable', 'Attachment data unavailable'); });
       const apiKey = profile.secretRef ? await secretStore.get(profile.secretRef) : null;
+      if (profile.secretRef && apiKey === null) throw new Error('secretKeyInvalidated');
       const endpoint = new URL(profile.baseUrl);
       if (apiKey && endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new ProviderError('invalid_request', 'insecure endpoint');
       const language = useAppStore.getState().settings.language;
@@ -211,7 +212,8 @@ export function useChat() {
       if (controller.signal.aborted) {
         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'complete' }));
       } else {
-        const code: ProviderErrorCode = error instanceof ProviderError ? error.code : 'network';
+        const secretCode = secretErrorKey(error, 'network');
+        const code: ProviderErrorCode = error instanceof ProviderError ? error.code : secretCode as ProviderErrorCode;
         const statusDetail = error instanceof ProviderError && error.status ? `HTTP ${error.status}: ` : '';
         const errorMessage = statusDetail.trim().replace(/:$/, '');
         useAppStore.getState().updateMessage(session.id, assistantMessage.id, (message) => ({ ...message, status: 'error', errorCode: code, errorMessage }));

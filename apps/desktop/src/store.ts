@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import { createProfile } from '@forge-ai/config';
 import { createSession, type Session, type ChatMessage, type RunMode } from '@forge-ai/core';
-import { DEFAULT_CONVERSATION_SETTINGS, loadSessions, loadSettings, saveSettings, type AppSettings } from '@forge-ai/storage';
+import { DEFAULT_CONVERSATION_SETTINGS, loadSessions, loadSettings, saveSettings, initializeSettingsPersistence, flushSettingsPersistence, type AppSettings } from '@forge-ai/storage';
 import { capabilities } from './capabilities';
+import { secretStore } from './services';
 import { deleteAttachmentRecords } from './features/attachments/attachmentStore';
 import { initializeSessionPersistence, queueSessionPersistence, flushSessionPersistence } from './sessionPersistence';
 
@@ -191,12 +192,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
 /** Hydrate before the UI accepts input; abandoned streams cannot block a reopened chat. */
 export async function hydrateSessions() {
+  const restoredSettings = await initializeSettingsPersistence(useAppStore.getState().settings, () => useAppStore.setState({ persistenceDegraded: true }), secretStore);
+  useAppStore.setState({ settings: restoredSettings });
+  // The request is advisory; denied persistence is not proof of data loss.
+  if (navigator.storage?.persist) void navigator.storage.persist().catch(() => false);
   const persisted = await initializeSessionPersistence(() => useAppStore.setState({ persistenceDegraded: true }));
   const state = useAppStore.getState();
   const repaired = persisted.map(session => ({ ...session, mode: capabilities.isAndroid ? capabilities.runMode : session.mode, messages: session.messages.map(message => message.status === 'streaming' ? { ...message, status: 'error' as const, errorCode: 'network' as const } : message) }));
-  const sessions = repaired.length ? repaired : state.sessions;
+  const sessions = (repaired.length ? repaired : state.sessions).map(session => restoredSettings.profiles.some(profile => profile.id === session.profileId) ? session : { ...session, profileId: restoredSettings.activeProfileId, modelOverride: undefined });
   useAppStore.setState({ sessions, activeSessionId: sessions[0]!.id });
   queueSessionPersistence(sessions, persisted);
-  window.addEventListener('pagehide', () => { void flushSessionPersistence(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) void flushSessionPersistence(); });
+  window.addEventListener('pagehide', () => { void flushSessionPersistence(); void flushSettingsPersistence(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { void flushSessionPersistence(); void flushSettingsPersistence(); } });
 }

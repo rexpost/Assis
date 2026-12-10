@@ -38,12 +38,6 @@ fn set_secret(key: String, value: String) -> Result<(), String> {
     entry.set_password(&value).map_err(|error| error.to_string())
 }
 
-#[cfg(target_os = "android")]
-#[tauri::command]
-fn set_secret(_key: String, _value: String) -> Result<(), String> {
-    Err("Secure Android Keystore integration is not configured; secrets are memory-only on Android.".into())
-}
-
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
 fn get_secret(key: String) -> Result<Option<String>, String> {
@@ -53,12 +47,6 @@ fn get_secret(key: String) -> Result<Option<String>, String> {
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(error.to_string()),
     }
-}
-
-#[cfg(target_os = "android")]
-#[tauri::command]
-fn get_secret(_key: String) -> Result<Option<String>, String> {
-    Err("Secure Android Keystore integration is not configured; secrets are memory-only on Android.".into())
 }
 
 #[cfg(not(target_os = "android"))]
@@ -72,9 +60,57 @@ fn delete_secret(key: String) -> Result<(), String> {
 }
 
 #[cfg(target_os = "android")]
+mod android_secure {
+    use serde::Deserialize;
+    use tauri::{Manager, Runtime, plugin::{Builder, PluginHandle, TauriPlugin}};
+    pub struct SecureStore<R: Runtime>(pub PluginHandle<R>);
+    #[derive(Deserialize)]
+    pub struct Value<T> { pub value: T }
+    pub fn init<R: Runtime>() -> TauriPlugin<R> {
+        Builder::new("secure-store").setup(|app, api| {
+            let handle = api.register_android_plugin("com.forgeai.app", "SecureStorePlugin")?;
+            app.manage(SecureStore(handle));
+            Ok(())
+        }).build()
+    }
+}
+#[cfg(target_os = "android")]
+use android_secure::{SecureStore, Value};
+#[cfg(target_os = "android")]
 #[tauri::command]
-fn delete_secret(_key: String) -> Result<(), String> {
-    Err("Secure Android Keystore integration is not configured; secrets are memory-only on Android.".into())
+async fn set_secret(window: tauri::WebviewWindow, state: tauri::State<'_, SecureStore<tauri::Wry>>, key: String, value: String) -> Result<(), String> {
+    if window.label() != "main" { return Err("secretStorageUnavailable".into()); }
+    state.0.run_mobile_plugin::<serde_json::Value>("set", serde_json::json!({"key": key, "value": value})).map(|_| ()).map_err(|e| e.to_string())
+}
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn get_secret(window: tauri::WebviewWindow, state: tauri::State<'_, SecureStore<tauri::Wry>>, key: String) -> Result<Option<String>, String> {
+    if window.label() != "main" { return Err("secretStorageUnavailable".into()); }
+    state.0.run_mobile_plugin::<Value<Option<String>>>("get", serde_json::json!({"key": key})).map(|r| r.value).map_err(|e| e.to_string())
+}
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn delete_secret(window: tauri::WebviewWindow, state: tauri::State<'_, SecureStore<tauri::Wry>>, key: String) -> Result<(), String> {
+    if window.label() != "main" { return Err("secretStorageUnavailable".into()); }
+    state.0.run_mobile_plugin::<serde_json::Value>("delete", serde_json::json!({"key": key})).map(|_| ()).map_err(|e| e.to_string())
+}
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn has_secret(window: tauri::WebviewWindow, state: tauri::State<'_, SecureStore<tauri::Wry>>, key: String) -> Result<bool, String> {
+    if window.label() != "main" { return Err("secretStorageUnavailable".into()); }
+    state.0.run_mobile_plugin::<Value<bool>>("has", serde_json::json!({"key": key})).map(|r| r.value).map_err(|e| e.to_string())
+}
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn secret_auth_status(window: tauri::WebviewWindow, state: tauri::State<'_, SecureStore<tauri::Wry>>) -> Result<bool, String> {
+    if window.label() != "main" { return Err("secretStorageUnavailable".into()); }
+    state.0.run_mobile_plugin::<Value<bool>>("authStatus", ()).map(|r| r.value).map_err(|e| e.to_string())
+}
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn set_secret_auth(window: tauri::WebviewWindow, state: tauri::State<'_, SecureStore<tauri::Wry>>, enabled: bool) -> Result<(), String> {
+    if window.label() != "main" { return Err("secretStorageUnavailable".into()); }
+    state.0.run_mobile_plugin::<serde_json::Value>("setAuth", serde_json::json!({"enabled": enabled})).map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -128,9 +164,12 @@ fn load_env_config() -> Result<Option<NativeConfig>, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_http::init())
-        .invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, load_env_config])
+    let builder = tauri::Builder::default().plugin(tauri_plugin_http::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android_secure::init()).invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, has_secret, secret_auth_status, set_secret_auth, load_env_config]);
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, load_env_config]);
+    builder
         .run(tauri::generate_context!())
         .expect("error while running ForgeAI");
 }

@@ -36,8 +36,8 @@ export function detectPlatformCapabilities(hints: RuntimeHints): PlatformCapabil
     isAndroid,
     isMobile: isAndroid || isIos,
     isTauri: hints.isTauri,
-    // The existing keyring integration is configured for desktop OS backends only.
-    supportsNativeSecretStorage: hints.isTauri && !isAndroid && platform !== 'web',
+    // Native commands route to the Android Keystore plugin or desktop OS keyring.
+    supportsNativeSecretStorage: hints.isTauri && !isIos && platform !== 'web',
     workspaceToolsEnabled: false as const,
     runMode: 'chat-only' as const,
   });

@@ -81,7 +81,10 @@ export type ProviderErrorCode =
   | 'malformed_response'
   | 'unsupported'
   | 'vision_unsupported'
-  | 'attachment_unavailable';
+  | 'attachment_unavailable'
+  | 'secretKeyInvalidated'
+  | 'secretAuthenticationFailed'
+  | 'secretStorageUnavailable';
 
 export class ProviderError extends Error {
   readonly code: ProviderErrorCode;

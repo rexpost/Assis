@@ -63,7 +63,7 @@ export function validateProfile(profile: ProviderProfile): ProviderProfile {
   const parsed = providerProfileSchema.parse(profile);
   const url = new URL(parsed.baseUrl);
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('INVALID_URL');
-  const sensitiveHeader = Object.keys(parsed.customHeaders).some((key) => /(authorization|api[-_]?key|token|secret|password)/i.test(key));
+  const sensitiveHeader = Object.keys(parsed.customHeaders).some((key) => /(authorization|api[-_]?key|token|secret|password|cookie)/i.test(key));
   if (sensitiveHeader) throw new Error('SENSITIVE_HEADER');
   try { new Headers(parsed.customHeaders); } catch { throw new Error('INVALID_HEADERS'); }
   return parsed;

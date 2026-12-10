@@ -1,8 +1,9 @@
+import { secretErrorKey } from '@forge-ai/storage';
 import { ProviderError } from '@forge-ai/core';
 
 /** Never display/persist arbitrary upstream error bodies in settings. */
 export function providerErrorKey(error: unknown, listing = false): string {
-  if (!(error instanceof ProviderError)) return 'connectionFailed';
+  if (!(error instanceof ProviderError)) return secretErrorKey(error, 'connectionFailed');
   if (listing && error.status === 404) return 'modelListUnsupported';
   const keys: Record<string, string> = {
     network: 'errorNetworkCors', timeout: 'errorTimeout', unauthorized: 'errorUnauthorized',

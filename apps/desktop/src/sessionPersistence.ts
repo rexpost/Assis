@@ -20,10 +20,13 @@ function transactionDone(tx: IDBTransaction): Promise<void> {
 }
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('forge-ai-sessions', 1);
+    const request = indexedDB.open('forge-ai-sessions', 2);
     let expired = false;
     const timeout = setTimeout(() => { expired = true; reject(new Error('IDB timeout')); }, 2000);
-    request.onupgradeneeded = () => request.result.createObjectStore('sessions', { keyPath: 'id' });
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('sessions')) request.result.createObjectStore('sessions', { keyPath: 'id' });
+      if (!request.result.objectStoreNames.contains('lastGood')) request.result.createObjectStore('lastGood', { keyPath: 'id' });
+    };
     request.onerror = () => { clearTimeout(timeout); reject(request.error); };
     request.onblocked = () => { clearTimeout(timeout); expired = true; reject(new Error('IDB blocked')); };
     request.onsuccess = () => {
@@ -33,9 +36,9 @@ function openDatabase(): Promise<IDBDatabase> {
     };
   });
 }
-function readAll(database: IDBDatabase): Promise<Session[]> {
+function readAll(database: IDBDatabase, store = 'sessions'): Promise<Session[]> {
   return new Promise((resolve, reject) => {
-    const request = database.transaction('sessions', 'readonly').objectStore('sessions').getAll();
+    const request = database.transaction(store, 'readonly').objectStore(store).getAll();
     request.onsuccess = () => resolve(request.result as Session[]);
     request.onerror = () => reject(request.error);
   });
@@ -64,14 +67,19 @@ export async function initializeSessionPersistence(notify: () => void): Promise<
     db = await openDatabase();
     db.onversionchange = () => { markDegraded(); persistFallback(); };
     if (!invalidLegacy && localStorage.getItem(LEGACY_KEY) !== null) {
-      const tx = db.transaction('sessions', 'readwrite');
+      const tx = db.transaction(['sessions', 'lastGood'], 'readwrite');
       const done = transactionDone(tx);
       const store = tx.objectStore('sessions');
-      for (const session of legacy) store.put(session);
+      for (const session of legacy) { store.put(session); tx.objectStore('lastGood').put(session); }
       await done;
       localStorage.removeItem(LEGACY_KEY);
     }
-    latest = (await readAll(db)).sort((a, b) => b.updatedAt - a.updatedAt);
+    const valid = (item: Session) => item && typeof item.id === 'string' && Array.isArray(item.messages) && typeof item.updatedAt === 'number';
+    const current = await readAll(db);
+    const backup = await readAll(db, 'lastGood');
+    const recovered = new Map(backup.filter(valid).map(item => [item.id, item]));
+    for (const item of current) { if (valid(item)) recovered.set(item.id, item); else onDegraded?.(); }
+    latest = [...recovered.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   } catch { markDegraded(); }
   return latest;
 }
@@ -88,7 +96,7 @@ export function queueSessionPersistence(next: Session[], previous: Session[]) {
   }
   for (const id of old.keys()) pending.set(id, null);
   if (timer !== undefined) clearTimeout(timer);
-  timer = setTimeout(() => { void flushSessionPersistence(); }, 350);
+  timer = setTimeout(() => { void flushSessionPersistence(); }, 50);
 }
 export async function flushSessionPersistence() {
   if (timer !== undefined) clearTimeout(timer);
@@ -100,10 +108,11 @@ export async function flushSessionPersistence() {
   const batch = pending;
   pending = new Map();
   try {
-    const tx = db.transaction('sessions', 'readwrite');
+    const tx = db.transaction(['sessions', 'lastGood'], 'readwrite');
     const done = transactionDone(tx);
     const store = tx.objectStore('sessions');
-    for (const [id, value] of batch) { if (value) store.put(value); else store.delete(id); }
+    const backup = tx.objectStore('lastGood');
+    for (const [id, value] of batch) { if (value) { store.put(value); backup.put(value); } else { store.delete(id); backup.delete(id); } }
     await done;
   } catch { markDegraded(); persistFallback(); }
   finally {
