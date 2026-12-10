@@ -36,7 +36,7 @@ export function ModelPicker({ profile, sessionId, currentModel, onClose }: { pro
   };
   const choose = (model: string) => {
     const id = model.trim();
-    if (!id || id.length > 512 || /[\r\n\u0000-\u001f]/.test(id)) { setStatus(t('invalidProfileFields')); return; }
+    if (!id || id.length > 512 || id.split('').some(ch => ch.charCodeAt(0) < 32)) { setStatus(t('invalidProfileFields')); return; }
     const state = useAppStore.getState();
     const session = state.sessions.find(item => item.id === sessionId);
     const saved = state.settings.profiles.find(item => item.id === profile.id);

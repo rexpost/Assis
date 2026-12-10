@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, ChevronLeft, ChevronRight, Play, Sparkles, X } from 'lucide-react';
+import { Bot, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
