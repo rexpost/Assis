@@ -7,6 +7,10 @@ on:
         description: Branch to start from (use agent-final to continue a previous run)
         default: stage-c-candidate
         required: true
+      item:
+        description: Optional focus, the agent does ONLY this
+        default: ''
+        required: false
 
 concurrency:
   group: agent-finish
@@ -21,6 +25,7 @@ jobs:
     env:
       FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
       FREEMODEL_MODEL: ${{ secrets.FREEMODEL_MODEL }}
+      ITEM: ${{ inputs.item }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -102,6 +107,7 @@ jobs:
           for attempt in 1 2 3 4 5 6 7 8; do
             echo "=== attempt $attempt ==="
             prompt="$(cat "$RUNNER_TEMP/task.md")"
+            if [ -n "$ITEM" ]; then prompt="$prompt"$'\n\n'"FOCUS FOR THIS RUN: do ONLY the following, ignore all other items, and commit it: $ITEM"; fi
             if [ -s "$RUNNER_TEMP/gate.log" ]; then
               prompt="$prompt"$'\n\n'"The last verification failed. Fix these errors, then rerun the checks until they pass:"$'\n'"$(tail -c 7000 "$RUNNER_TEMP/gate.log")"
             fi
