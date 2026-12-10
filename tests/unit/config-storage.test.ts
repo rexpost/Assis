@@ -22,12 +22,20 @@ describe('provider configuration', () => {
 });
 
 describe('secret store', () => {
-  it('keeps browser-preview secrets in volatile memory and supports deletion', async () => {
+  it('fails closed without IndexedDB rather than silently retaining volatile credentials', async () => {
     const store = createSecretStore();
     expect(store.persistent).toBe(false);
-    await store.set('provider:test', 'not-for-local-storage');
-    expect(await store.get('provider:test')).toBe('not-for-local-storage');
-    await store.delete('provider:test');
-    expect(await store.get('provider:test')).toBeNull();
+    await expect(store.set('provider:test', 'not-for-local-storage')).rejects.toThrow('secretStorageUnavailable');
+  });
+});
+
+describe('stage A profile validation', () => {
+  it('rejects non-HTTP, embedded credentials and authentication headers', () => {
+    const base = createProfile('custom');
+    for (const baseUrl of ['file:///tmp/test', 'https://name:secret@example.test/v1', 'https://example.test/v1?api_key=secret']) {
+      expect(() => validateProfile({ ...base, baseUrl })).toThrow();
+    }
+    expect(() => validateProfile({ ...base, customHeaders: { Authorization: 'test' } })).toThrow('SENSITIVE_HEADER');
+    expect(() => validateProfile({ ...base, customHeaders: { 'bad header': 'test' } })).toThrow('INVALID_HEADERS');
   });
 });

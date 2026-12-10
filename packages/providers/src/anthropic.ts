@@ -1,5 +1,7 @@
-import type { ChatDelta, ChatRequest, ModelInfo } from '@forge-ai/core';
+import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
+import { normalizeModelMetadata } from './modelMetadata';
+import { lastUserIndex, anthropicMessageContent } from './attachmentWire';
 import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class AnthropicProvider implements ProviderAdapter {
@@ -16,14 +18,19 @@ export class AnthropicProvider implements ProviderAdapter {
       for (const [key, value] of Object.entries(request.profile.customHeaders)) {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
+      const last = lastUserIndex(request.messages);
+      const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: anthropicMessageContent(message.content, request.attachments) } : message).filter(message => message.role !== 'system');
       const response = await providerFetch(`${request.profile.baseUrl.replace(/\/+$/, '')}/v1/messages`, {
         method: 'POST', headers,
         body: JSON.stringify({
           model: request.profile.model,
           max_tokens: request.profile.maxTokens,
           temperature: request.profile.temperature,
-          system: request.systemPrompt ?? undefined,
-          messages: request.messages.filter((message) => message.role !== 'system'),
+          system: request.systemPrompt ? [
+            { type: 'text', text: request.systemPrompt, cache_control: { type: 'ephemeral' } },
+            ...(request.systemSuffix ? [{ type: 'text', text: request.systemSuffix }] : []),
+          ] : request.systemSuffix ? [{ type: 'text', text: request.systemSuffix }] : undefined,
+          messages,
           stream: true,
         }),
         signal: timed.signal,
@@ -31,13 +38,13 @@ export class AnthropicProvider implements ProviderAdapter {
       await assertOk(response);
       for await (const data of readSse(response)) {
         if (data === '[DONE]') break;
-        let event: { type?: string; delta?: { type?: string; text?: string }; message?: { usage?: { input_tokens?: number } }; usage?: { output_tokens?: number } };
+        let event: { type?: string; delta?: { type?: string; text?: string }; message?: { usage?: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }; usage?: { output_tokens?: number } };
         try { event = JSON.parse(data) as typeof event; } catch { continue; }
         if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) {
           yield { type: 'text', text: event.delta.text };
         }
         if (event.type === 'message_start' && event.message?.usage) {
-          yield { type: 'usage', usage: { inputTokens: event.message.usage.input_tokens } };
+          yield { type: 'usage', usage: { inputTokens: event.message.usage.input_tokens, cacheReadTokens: event.message.usage.cache_read_input_tokens, cacheCreationTokens: event.message.usage.cache_creation_input_tokens } };
         }
         if (event.type === 'message_delta' && event.usage) {
           yield { type: 'usage', usage: { outputTokens: event.usage.output_tokens } };
@@ -58,8 +65,9 @@ export class AnthropicProvider implements ProviderAdapter {
       }
       const response = await providerFetch(`${profile.baseUrl.replace(/\/+$/, '')}/v1/models`, { headers, signal: timed.signal });
       await assertOk(response);
-      const data = await response.json() as { data?: Array<{ id: string; display_name?: string }> };
-      return (data.data ?? []).map((model) => ({ id: model.id, name: model.display_name ?? model.id }));
+      const data = await response.json() as { data?: unknown[] };
+      if (!Array.isArray(data.data)) throw new ProviderError('malformed_response', 'Model list response is not an array');
+      return data.data.map(model => normalizeModelMetadata(model, 'anthropic')).filter((model): model is ModelInfo => Boolean(model));
     } catch (error) { mapFetchError(error, timed.signal); }
     finally { timed.dispose(); }
   }

@@ -1,5 +1,7 @@
-import type { ChatDelta, ChatRequest, ModelInfo } from '@forge-ai/core';
+import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
+import { normalizeModelMetadata } from './modelMetadata';
+import { lastUserIndex, geminiMessageParts } from './attachmentWire';
 import { providerFetch, assertOk, mapFetchError, readSse, timeoutSignal } from './http';
 
 export class GeminiProvider implements ProviderAdapter {
@@ -15,23 +17,21 @@ export class GeminiProvider implements ProviderAdapter {
       for (const [key, value] of Object.entries(request.profile.customHeaders)) {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
-      const contents = request.messages.filter((message) => message.role !== 'system').map((message) => ({
-        role: message.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: message.content }],
-      }));
+      const last = lastUserIndex(request.messages);
+      const contents = request.messages.map((message, index) => ({ role: message.role, parts: geminiMessageParts(message.content, index === last ? request.attachments : undefined) })).filter(message => message.role !== 'system').map(message => ({ ...message, role: message.role === 'assistant' ? 'model' : 'user' }));
       const system = request.systemPrompt ?? request.messages.find((message) => message.role === 'system')?.content;
       const response = await providerFetch(url, {
         method: 'POST', headers,
         body: JSON.stringify({
           contents,
-          ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+          ...(system || request.systemSuffix ? { systemInstruction: { parts: [ ...(system ? [{ text: system }] : []), ...(request.systemSuffix ? [{ text: request.systemSuffix }] : []) ] } } : {}),
           generationConfig: { temperature: request.profile.temperature, maxOutputTokens: request.profile.maxTokens },
         }),
         signal: timed.signal,
       });
       await assertOk(response);
       for await (const data of readSse(response)) {
-        let chunk: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } };
+        let chunk: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number; cachedContentTokenCount?: number } };
         try { chunk = JSON.parse(data) as typeof chunk; } catch { continue; }
         const text = chunk.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('');
         if (text) yield { type: 'text', text };
@@ -39,6 +39,7 @@ export class GeminiProvider implements ProviderAdapter {
           inputTokens: chunk.usageMetadata.promptTokenCount,
           outputTokens: chunk.usageMetadata.candidatesTokenCount,
           totalTokens: chunk.usageMetadata.totalTokenCount,
+          cacheReadTokens: chunk.usageMetadata.cachedContentTokenCount,
         } };
       }
       yield { type: 'done' };
@@ -57,10 +58,9 @@ export class GeminiProvider implements ProviderAdapter {
       }
       const response = await providerFetch(url, { headers, signal: timed.signal });
       await assertOk(response);
-      const data = await response.json() as { models?: Array<{ name: string; displayName?: string; inputTokenLimit?: number }> };
-      return (data.models ?? []).map((model) => ({
-        id: model.name.replace(/^models\//, ''), name: model.displayName ?? model.name, contextLength: model.inputTokenLimit,
-      }));
+      const data = await response.json() as { models?: unknown[] };
+      if (!Array.isArray(data.models)) throw new ProviderError('malformed_response', 'Model list response is not an array');
+      return data.models.map(model => normalizeModelMetadata(model, 'gemini')).filter((model): model is ModelInfo => Boolean(model));
     } catch (error) { mapFetchError(error, timed.signal); }
     finally { timed.dispose(); }
   }

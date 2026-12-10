@@ -1,4 +1,4 @@
-import type { ChatMessage, PermissionMode, ProviderProfile, RunMode } from './types';
+import type { ChatMessage, PermissionMode, ProviderProfile, RunMode, TokenUsage } from './types';
 
 export interface Session {
   id: string;
@@ -9,6 +9,11 @@ export interface Session {
   mode: RunMode;
   permissionMode: PermissionMode;
   profileId: string;
+  modelOverride?: string;
+  /** Compact, generated context for messages older than the active sliding window. */
+  summary?: string;
+  summaryMessageCount?: number;
+  summaryUsage?: TokenUsage;
   messages: ChatMessage[];
 }
 

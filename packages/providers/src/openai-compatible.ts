@@ -1,5 +1,7 @@
 import { ProviderError, type ChatDelta, type ChatRequest, type ModelInfo, type ProviderKind } from '@forge-ai/core';
 import type { ProviderAdapter } from './provider';
+import { normalizeModelMetadata } from './modelMetadata';
+import { lastUserIndex, openAIMessageContent } from './attachmentWire';
 import { providerFetch, assertOk, endpoint, mapFetchError, readSse, requestHeaders, timeoutSignal } from './http';
 
 export class OpenAICompatibleProvider implements ProviderAdapter {
@@ -8,13 +10,15 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
   async *streamChat(request: ChatRequest): AsyncGenerator<ChatDelta> {
     const timed = timeoutSignal(request.signal, request.profile.timeoutMs);
     try {
+      const last = lastUserIndex(request.messages);
+      const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: openAIMessageContent(message.content, request.attachments) } : message);
       const response = await providerFetch(endpoint(request.profile.baseUrl, '/chat/completions'), {
         method: 'POST', headers: requestHeaders(request.profile, request.apiKey),
         body: JSON.stringify({
           model: request.profile.model,
           messages: request.systemPrompt
-            ? [{ role: 'system', content: request.systemPrompt }, ...request.messages]
-            : request.messages,
+            ? [{ role: 'system', content: request.systemPrompt }, ...(request.systemSuffix ? [{ role: 'system', content: request.systemSuffix }] : []), ...messages]
+            : request.systemSuffix ? [{ role: 'system', content: request.systemSuffix }, ...messages] : messages,
           stream: true,
           stream_options: { include_usage: true },
           temperature: request.profile.temperature,
@@ -36,9 +40,9 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
           const text = content.map((part) => part.text ?? '').join('');
           if (text) yield { type: 'text', text };
         }
-        const usage = chunk.usage as { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined;
+        const usage = chunk.usage as { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } | undefined;
         if (usage) yield { type: 'usage', usage: {
-          inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens,
+          inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens, cacheReadTokens: usage.prompt_tokens_details?.cached_tokens,
           cost: typeof (usage as { cost?: unknown }).cost === 'number' ? (usage as { cost: number }).cost : undefined,
           currency: typeof (usage as { currency?: unknown }).currency === 'string' ? (usage as { currency: string }).currency : undefined,
         } };
@@ -56,10 +60,9 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
         headers: requestHeaders(profile, apiKey), signal: timed.signal,
       });
       await assertOk(response);
-      const data = await response.json() as { data?: Array<{ id?: string; name?: string; context_length?: number }> };
-      return (data.data ?? []).filter((model) => model.id).map((model) => ({
-        id: model.id!, name: model.name ?? model.id!, contextLength: model.context_length,
-      }));
+      const data = await response.json() as { data?: unknown[] };
+      if (!Array.isArray(data.data)) throw new ProviderError('malformed_response', 'Model list response is not an array');
+      return data.data.map(model => normalizeModelMetadata(model, 'openai-compatible')).filter((model): model is ModelInfo => Boolean(model));
     } catch (error) { mapFetchError(error, timed.signal); }
     finally { timed.dispose(); }
   }

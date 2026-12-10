@@ -1,6 +1,6 @@
 {
   "identifier": "main-capability",
-  "description": "Main window capability. Native provider requests use the scoped Rust HTTP client; only HTTPS endpoints and loopback HTTP are permitted. No filesystem or shell plugins are granted.",
+  "description": "Main window capability. Native provider requests use the scoped Rust HTTP client; only HTTPS endpoints and loopback HTTP are permitted. Native secret operations are exposed only through the existing application command bridge; no filesystem or shell plugins are granted.",
   "windows": [
     "main"
   ],

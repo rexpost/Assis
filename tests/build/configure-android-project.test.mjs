@@ -36,6 +36,19 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(gradle, /minSdk = 24/);
   assert.match(gradle, /ndkVersion = "30\.0\.16248370"/);
   assert.match(manifest, /android\.permission\.INTERNET/);
+  assert.match(manifest, /android\.permission\.USE_BIOMETRIC/);
+  assert.match(manifest, /android:dataExtractionRules="@xml\/forge_data_extraction"/);
+  assert.match(gradle, /androidx\.biometric:biometric:1\.1\.0/);
+  const kotlin = await fs.readFile(path.join(root, 'app/src/main/java/com/forgeai/app/SecureStorePlugin.kt'), 'utf8');
+  assert.match(kotlin, /class SecureStorePlugin/);
+  assert.match(kotlin, /noBackupFilesDir/);
+  assert.match(kotlin, /AES\/GCM\/NoPadding/);
+  const rules = await fs.readFile(path.join(root, 'app/src/main/res/xml/forge_data_extraction.xml'), 'utf8');
+  assert.match(rules, /<cloud-backup>.*<exclude/);
+  assert.match(rules, /<device-transfer>.*<exclude/);
+  const rust = await fs.readFile(path.join(repoRoot, 'apps/desktop/src-tauri/src/lib.rs'), 'utf8');
+  assert.match(rust, /register_android_plugin\("com\.forgeai\.app", "SecureStorePlugin"\)/);
+  assert.match(rust, /builder\.plugin\(android_secure::init\(\)\)/);
 });
 
 

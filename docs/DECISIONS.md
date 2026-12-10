@@ -57,3 +57,15 @@ All UI copy is keyed through i18next. Persian and English are the initial comple
 **Status:** Accepted
 
 ForgeAI does not include analytics, crash-reporting SDKs, advertising or a hosted account requirement. Any future opt-in diagnostics must be separately documented, disabled by default and scrub secrets and workspace contents.
+
+## ADR — Stage A: bounded presentation and user-selected attachments
+
+**Status:** Proposed; runtime verification pending.
+
+Use per-session IndexedDB records and debounced writes with legacy fallback, a virtual timeline and a sanitized Markdown worker. Keep model catalogs memory-only with bounded TTL, and require explicit model metadata before sending images. Only user-selected attachments are normalized locally and sent on the associated turn (or explicit retry); later requests omit their bytes. No native filesystem, shell or agent permissions are introduced. Browser/Android keys remain volatile pending a separate approved stage. The previous Android provider transport is intentionally unchanged.
+
+## ADR — Stage C0 candidate: shared credential adapters and recovery
+
+**Status:** Implemented in source, native/device validation pending. Keep the Android candidate warning.
+
+The shared storage package exposes one SecretStore contract. Native desktop keeps OS keyring commands. Android registers an internal Kotlin Tauri plugin behind main-window application commands, uses one AES-GCM AndroidKeyStore key per alias, app-private no-backup ciphertext, random encryption IV and authenticated alias, with StrongBox preferred. Browser preview uses an IndexedDB non-extractable WebCrypto key and is explicitly weaker. It fails closed when IndexedDB/WebCrypto is unavailable. Memory stays unavailable in browser preview, and Android uses the same native SecretStore contract for its encryption key. The optional Android authentication prompt is currently an app-level gate, not a cryptographically user-auth-bound key; enrollment invalidation is not guaranteed. The settings file excludes keys, references and custom headers; import creates new IDs. Non-secret settings retain a local startup mirror with versioned IndexedDB snapshots; sessions migrate to schema 2 with a second per-session copy. System backup rules exclude app WebView and no-backup storage; use explicit settings export to transfer non-secret profiles. No new filesystem/shell/workspace grants or C1–C3 functionality are introduced.

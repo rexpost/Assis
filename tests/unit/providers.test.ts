@@ -50,7 +50,7 @@ describe('OpenAI-compatible provider', () => {
     const fetchMock = vi.fn().mockResolvedValue(sseResponse([
       `data: ${JSON.stringify({ choices: [{ delta: { content: 'Hello' } }] })}\n\n`,
       `data: ${JSON.stringify({ choices: [{ delta: { content: ', world' } }] })}\n\n`,
-      `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } })}\n\n`,
+      `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6, prompt_tokens_details: { cached_tokens: 3 } } })}\n\n`,
       'data: [DONE]\n\n',
     ]));
     vi.stubGlobal('fetch', fetchMock);
@@ -59,7 +59,16 @@ describe('OpenAI-compatible provider', () => {
     for await (const chunk of provider.streamChat({ profile, messages: [{ role: 'user', content: 'Hi' }] })) chunks.push(chunk);
     expect(chunks.filter((chunk) => chunk.type === 'text').map((chunk) => chunk.text).join('')).toBe('Hello, world');
     expect(chunks.find((chunk) => chunk.type === 'usage')?.usage?.totalTokens).toBe(6);
+    expect(chunks.find((chunk) => chunk.type === 'usage')?.usage?.cacheReadTokens).toBe(3);
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a stable cached system prefix ahead of dynamic context', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(sseResponse(['data: [DONE]\n\n']));
+    vi.stubGlobal('fetch', fetchMock);
+    for await (const _chunk of getProvider('openai-compatible').streamChat({ profile, messages: [{ role: 'user', content: 'Hi' }], systemPrompt: 'Stable system prefix', systemSuffix: 'Dynamic summary' })) { void _chunk; }
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.messages.slice(0, 2)).toEqual([{ role: 'system', content: 'Stable system prefix' }, { role: 'system', content: 'Dynamic summary' }]);
   });
 
   it('maps HTTP 401 responses to an authentication error', async () => {
@@ -74,26 +83,30 @@ describe('OpenAI-compatible provider', () => {
 describe('Anthropic Messages provider', () => {
   it('normalizes message deltas and token usage', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse([
-      `data: ${JSON.stringify({ type: 'message_start', message: { usage: { input_tokens: 7 } } })}\n\n`,
+      `data: ${JSON.stringify({ type: 'message_start', message: { usage: { input_tokens: 7, cache_read_input_tokens: 5, cache_creation_input_tokens: 2 } } })}\n\n`,
       `data: ${JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Anthropic' } })}\n\n`,
       `data: ${JSON.stringify({ type: 'message_delta', usage: { output_tokens: 3 } })}\n\n`,
     ])));
     const provider = getProvider('anthropic');
     const chunks: ChatDelta[] = [];
+    const fetchMock = vi.mocked(fetch);
     for await (const chunk of provider.streamChat({
       profile: { ...profile, kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-test' },
-      apiKey: 'test-key', messages: [{ role: 'user', content: 'Hi' }],
+      apiKey: 'test-key', messages: [{ role: 'user', content: 'Hi' }], systemPrompt: 'Stable system prefix', systemSuffix: 'Dynamic summary',
     })) chunks.push(chunk);
     expect(chunks.filter((chunk) => chunk.type === 'text').map((chunk) => chunk.text).join('')).toBe('Anthropic');
     expect(chunks.some((chunk) => chunk.type === 'usage' && chunk.usage?.inputTokens === 7)).toBe(true);
+    expect(chunks.some((chunk) => chunk.type === 'usage' && chunk.usage?.cacheReadTokens === 5 && chunk.usage.cacheCreationTokens === 2)).toBe(true);
     expect(chunks.some((chunk) => chunk.type === 'usage' && chunk.usage?.outputTokens === 3)).toBe(true);
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.system).toEqual([{ type: 'text', text: 'Stable system prefix', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'Dynamic summary' }]);
   });
 });
 
 describe('Gemini provider', () => {
   it('normalizes candidate text and usage metadata', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse([
-      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Gemini reply' }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 4, totalTokenCount: 13 } })}\n\n`,
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Gemini reply' }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 4, totalTokenCount: 13, cachedContentTokenCount: 6 } })}\n\n`,
     ])));
     const provider = getProvider('gemini');
     const chunks: ChatDelta[] = [];
@@ -103,6 +116,7 @@ describe('Gemini provider', () => {
     })) chunks.push(chunk);
     expect(chunks.filter((chunk) => chunk.type === 'text').map((chunk) => chunk.text).join('')).toBe('Gemini reply');
     expect(chunks.find((chunk) => chunk.type === 'usage')?.usage?.totalTokens).toBe(13);
+    expect(chunks.find((chunk) => chunk.type === 'usage')?.usage?.cacheReadTokens).toBe(6);
   });
 });
 

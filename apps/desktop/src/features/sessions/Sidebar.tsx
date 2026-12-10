@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Bot, Download, MessageSquarePlus, Pin, Search, Settings2, Trash2, Check, X, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store';
+import { useShallow } from 'zustand/react/shallow';
 
 function downloadFile(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
@@ -15,7 +16,11 @@ function downloadFile(filename: string, content: string, type: string) {
 
 export function Sidebar() {
   const { t } = useTranslation();
-  const sessions = useAppStore((state) => state.sessions);
+  const summaries = useAppStore(useShallow(state => {
+    const query = state.searchQuery.trim().toLowerCase();
+    return state.sessions.filter(session => !query || session.title.toLowerCase().includes(query) || session.messages.some(message => message.content.toLowerCase().includes(query)))
+      .map(session => JSON.stringify([session.id, session.title, session.pinned, session.updatedAt, session.messages.length]));
+  }));
   const activeSessionId = useAppStore((state) => state.activeSessionId);
   const searchQuery = useAppStore((state) => state.searchQuery);
   const setSearchQuery = useAppStore((state) => state.setSearchQuery);
@@ -29,12 +34,13 @@ export function Sidebar() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
 
-  const filtered = useMemo(() => sessions
-    .filter((session) => session.title.toLowerCase().includes(searchQuery.toLowerCase()) || session.messages.some((message) => message.content.toLowerCase().includes(searchQuery.toLowerCase())))
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt), [sessions, searchQuery]);
+  const filtered = useMemo(() => summaries.map(value => {
+    const [id, title, pinned, updatedAt, count] = JSON.parse(value) as [string, string, boolean, number, number];
+    return { id, title, pinned, updatedAt, count };
+  }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt), [summaries]);
 
   const exportSession = (sessionId: string, format: 'md' | 'json') => {
-    const session = sessions.find((item) => item.id === sessionId);
+    const session = useAppStore.getState().sessions.find((item) => item.id === sessionId);
     if (!session) return;
     if (format === 'json') downloadFile(`${session.title || 'forge-ai-chat'}.json`, JSON.stringify(session, null, 2), 'application/json');
     else {
@@ -62,7 +68,7 @@ export function Sidebar() {
               <div className="rename-row"><input autoFocus value={renameValue} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') finishRename(); if (event.key === 'Escape') setRenamingId(null); }} /><button onClick={finishRename} aria-label={t('save')}><Check size={14} /></button><button onClick={() => setRenamingId(null)} aria-label={t('cancel')}><X size={14} /></button></div>
             ) : (
               <>
-                <button className="session-open" onClick={() => { setActiveSession(session.id); setSidebarOpen(false); }}><MessageSquarePlus size={15} /><span className="session-open-copy"><strong>{session.title || t('untitled')}</strong><small>{t('messageCount', { count: session.messages.length })}</small></span>{session.pinned && <Pin size={12} className="pinned-icon" />}</button>
+                <button className="session-open" onClick={() => { setActiveSession(session.id); setSidebarOpen(false); }}><MessageSquarePlus size={15} /><span className="session-open-copy"><strong>{session.title || t('untitled')}</strong><small>{t('messageCount', { count: session.count })}</small></span>{session.pinned && <Pin size={12} className="pinned-icon" />}</button>
                 <div className="session-actions">
                   <button title={session.pinned ? t('unpin') : t('pin')} aria-label={session.pinned ? t('unpin') : t('pin')} onClick={() => updateSession(session.id, (item) => ({ ...item, pinned: !item.pinned }))}><Pin size={13} /></button>
                   <button title={t('rename')} aria-label={t('rename')} onClick={() => beginRename(session.id, session.title)}><Pencil size={13} /></button>
