@@ -55,7 +55,7 @@ class SecureStorePlugin(private val host: Activity) : Plugin(host) {
             return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(builder.build()) }.generateKey()
         }
         if (Build.VERSION.SDK_INT >= 28) {
-            try { return generate(true) } catch (_: StrongBoxUnavailableException) { /* hardware fallback */ }
+            try { return generate(true) } catch (ignored: StrongBoxUnavailableException) { /* hardware fallback */ }
         }
         return generate(false)
     }
@@ -67,11 +67,11 @@ class SecureStorePlugin(private val host: Activity) : Plugin(host) {
     private fun execute(invoke: Invoke, action: () -> JSObject) {
         worker.execute {
             try { invoke.resolve(action()) }
-            catch (_: KeyPermanentlyInvalidatedException) { invoke.reject("secretKeyInvalidated") }
-            catch (_: AEADBadTagException) { invoke.reject("secretKeyInvalidated") }
-            catch (_: UnrecoverableKeyException) { invoke.reject("secretKeyInvalidated") }
-            catch (_: MissingKey) { invoke.reject("secretKeyInvalidated") }
-            catch (_: Exception) { invoke.reject("secretStorageUnavailable") }
+            catch (ignored: KeyPermanentlyInvalidatedException) { invoke.reject("secretKeyInvalidated") }
+            catch (ignored: AEADBadTagException) { invoke.reject("secretKeyInvalidated") }
+            catch (ignored: UnrecoverableKeyException) { invoke.reject("secretKeyInvalidated") }
+            catch (ignored: MissingKey) { invoke.reject("secretKeyInvalidated") }
+            catch (ignored: Exception) { invoke.reject("secretStorageUnavailable") }
         }
     }
     private class MissingKey : Exception()
@@ -92,7 +92,7 @@ class SecureStorePlugin(private val host: Activity) : Plugin(host) {
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { prompting = false; invoke.reject("secretAuthenticationFailed") }
                 })
                 prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(host.getString(R.string.forge_secure_prompt)).setAllowedAuthenticators(allowed).build())
-            } catch (_: Exception) { prompting = false; invoke.reject("secretAuthenticationFailed") }
+            } catch (ignored: Exception) { prompting = false; invoke.reject("secretAuthenticationFailed") }
         }
     }
     @Command
@@ -100,7 +100,7 @@ class SecureStorePlugin(private val host: Activity) : Plugin(host) {
         val args = invoke.parseArgs(SecretArgs::class.java)
         guarded(invoke) {
             val name = alias(args.key); val target = file(name)
-            if (!target.exists()) JSObject().apply { put("value", JSONObject.NULL) }
+            if (!target.baseFile.exists()) JSObject().apply { put("value", JSONObject.NULL) }
             else {
                 val bytes = target.readFully(); if (bytes.size < 29 || bytes[0] != 1.toByte()) throw MissingKey()
                 val key = store().getKey(name, null) as? SecretKey ?: throw MissingKey()
@@ -120,7 +120,7 @@ class SecureStorePlugin(private val host: Activity) : Plugin(host) {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             val key = store().getKey(name, null) as? SecretKey ?: newKey(name)
             try { cipher.init(Cipher.ENCRYPT_MODE, key) }
-            catch (_: KeyPermanentlyInvalidatedException) {
+            catch (ignored: KeyPermanentlyInvalidatedException) {
                 // Explicit replacement only: a read never generates/replaces a key.
                 store().deleteEntry(name); cipher.init(Cipher.ENCRYPT_MODE, newKey(name))
             }
@@ -141,7 +141,7 @@ class SecureStorePlugin(private val host: Activity) : Plugin(host) {
     fun has(invoke: Invoke) {
         val args = invoke.parseArgs(SecretArgs::class.java)
         execute(invoke) {
-            val name = alias(args.key); val exists = file(name).exists()
+            val name = alias(args.key); val exists = file(name).baseFile.exists()
             if (exists && !store().containsAlias(name)) throw MissingKey()
             JSObject().apply { put("value", exists) }
         }
