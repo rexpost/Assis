@@ -226,9 +226,9 @@ jobs:
         if: steps.signing.outputs.enabled == 'true'
         run: npm run tauri:android:build -w @forge-ai/desktop -- --apk --aab --ci
 
-      - name: Build installable debug-signed APK (no release secrets configured)
+      - name: Build optimized release APK (debug-key signed; no release secrets configured)
         if: steps.signing.outputs.enabled != 'true'
-        run: npm run tauri:android:build -w @forge-ai/desktop -- --apk --debug --ci
+        run: npm run tauri:android:build -w @forge-ai/desktop -- --apk --ci
 
       - name: Collect Android artifacts
         shell: bash
@@ -253,7 +253,7 @@ jobs:
             fi
             cp "${aabs[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}.aab"
           else
-            cp "${apks[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}-debug-signed.apk"
+            cp "${apks[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}-release-build-debug-signed.apk"
           fi
 
       - name: Upload Android packages
