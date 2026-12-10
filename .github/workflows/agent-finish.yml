@@ -1,0 +1,133 @@
+name: Agent finish
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branch to start from (use agent-final to continue a previous run)
+        default: stage-c-candidate
+        required: true
+
+concurrency:
+  group: agent-finish
+  cancel-in-progress: false
+
+jobs:
+  finish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    env:
+      FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+      FREEMODEL_MODEL: ${{ secrets.FREEMODEL_MODEL }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package*.json'
+      - uses: actions/setup-java@v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;30.0.16248370'
+          log-accepted-android-sdk-licenses: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - name: Export Android environment
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - run: npm ci --no-audit --no-fund
+      - name: Install OpenCode and write its config
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FREEMODEL_API_KEY" || { echo "Secret FREEMODEL_API_KEY is empty"; exit 1; }
+          test -n "$FREEMODEL_MODEL" || { echo "Secret FREEMODEL_MODEL is empty"; exit 1; }
+          npm install -g opencode-ai
+          cat > "$RUNNER_TEMP/opencode.json" <<'CFG'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "provider": {
+              "freemodel": {
+                "npm": "@ai-sdk/openai-compatible",
+                "name": "FreeModel",
+                "options": { "baseURL": "https://freemodel.in/v1", "apiKey": "{env:FREEMODEL_API_KEY}" },
+                "models": { "__MODEL__": { "name": "__MODEL__" } }
+              }
+            },
+            "permission": { "read": "allow", "edit": "allow", "bash": "allow", "webfetch": "allow" }
+          }
+          CFG
+          sed -i "s#__MODEL__#${FREEMODEL_MODEL}#g" "$RUNNER_TEMP/opencode.json"
+          echo "OPENCODE_CONFIG=$RUNNER_TEMP/opencode.json" >> "$GITHUB_ENV"
+          git config user.name "agent-bot"
+          git config user.email "agent-bot@users.noreply.github.com"
+      - name: Work until it compiles
+        shell: bash
+        run: |
+          set -uo pipefail
+          cat > "$RUNNER_TEMP/task.md" <<'TASK'
+          You are working in this repository (ForgeAI, a Tauri 2 + React app with an Android build). Read docs/STAGE-C-REPORT.md and docs/ARCHITECTURE.md first. You run on a CI runner with network access and a full Android toolchain (JDK 17, Android SDK 36, NDK 30, Rust with Android targets; npm ci is already done).
+          Finish the missing work, in this order, one git commit per item:
+          1. Android workspace: folder chosen via the Storage Access Framework (persisted URI permission), a Kotlin Tauri plugin that reads, lists, searches and edits files inside that folder, wired into the existing agent tools and permission engine with diff review.
+          2. Termux bridge for run_command (RUN_COMMAND intent); when Termux is absent the tool is disabled with a clear localized message.
+          3. Device tools, each with a per-action Allow once / Always / Deny prompt: file organizing (dry-run plan, move log, undo), contact search and calls via ACTION_DIAL, voice input (SpeechRecognizer) and spoken replies (TextToSpeech), plus a global kill switch.
+          4. Real translations (not English copies) for ar, tr, ru, zh-CN, es, fr, de, hi, ur, pt-BR, keeping the i18n key-parity check passing.
+          Rules: do not modify anything under .github/workflows. Do not weaken packages/permissions. Android pitfalls: android.util.AtomicFile has no exists() (use baseFile.exists()); avoid underscore catch parameters; check every Android API against minSdk 24 and compileSdk 36. Run lint, typecheck, tests and the Android debug build yourself and fix every error. When everything compiles, write docs/FINAL-REPORT.md saying exactly what was built and what was tested.
+          TASK
+          gate() {
+            : > "$RUNNER_TEMP/gate.log"
+            { npm run lint && npm run typecheck && npm test && npm run build \
+              && { [ -d apps/desktop/src-tauri/gen/android ] || npm run tauri:android:init -w @forge-ai/desktop -- --ci --skip-targets-install; } \
+              && node scripts/configure-android-project.mjs \
+              && { npm run tauri:android:build -w @forge-ai/desktop -- --apk --debug --ci || npm run tauri:android:build -w @forge-ai/desktop -- --apk --debug --ci; }; } >> "$RUNNER_TEMP/gate.log" 2>&1
+          }
+          for attempt in 1 2 3 4 5 6 7 8; do
+            echo "=== attempt $attempt ==="
+            prompt="$(cat "$RUNNER_TEMP/task.md")"
+            if [ -s "$RUNNER_TEMP/gate.log" ]; then
+              prompt="$prompt"$'\n\n'"The last verification failed. Fix these errors, then rerun the checks until they pass:"$'\n'"$(tail -c 7000 "$RUNNER_TEMP/gate.log")"
+            fi
+            timeout 3000 opencode run -m "freemodel/${FREEMODEL_MODEL}" "$prompt" || true
+            git add -A && git commit -qm "agent: attempt $attempt" || true
+            if gate; then echo "GATE PASSED"; break; fi
+            echo "--- gate failed, last lines ---"; tail -n 25 "$RUNNER_TEMP/gate.log"
+          done
+          exit 0
+      - name: Upload APK if built
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: android-apk
+          path: apps/desktop/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: ignore
+      - name: Upload last verification log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gate-log
+          path: ${{ runner.temp }}/gate.log
+          if-no-files-found: ignore
+      - name: Push result to agent-final
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin HEAD:refs/heads/agent-final --force
