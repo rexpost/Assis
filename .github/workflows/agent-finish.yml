@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: Branch to start from (use agent-final to continue a previous run)
-        default: stage-c-candidate
+        description: Branch to start from (default main)
+        default: main
         required: true
       item:
         description: Optional focus, the agent does ONLY this
