@@ -9,3 +9,6 @@
 - Keep code, paths, URLs, terminal output and diffs LTR in RTL locales.
 - Update `docs/DECISIONS.md` for durable architectural changes and `docs/PHASE1_REPORT.md` after phase milestones.
 - Before proposing a release, run `npm run check`, `npm run test:e2e`, native Tauri builds on all target desktop operating systems, and provider integration tests.
+
+## Phase 2 exception (owner-approved)
+The owner explicitly authorizes implementing Phase 2 (path containment, permission prompts, diff staging, checkpoints/undo, audit log) and then the agent tools, SAF workspace, Termux bridge and device tools described in the task. The rule against adding execution no longer blocks this work, provided the Phase 2 controls are built and tested first.
