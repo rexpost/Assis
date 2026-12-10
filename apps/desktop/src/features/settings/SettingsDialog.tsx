@@ -9,6 +9,7 @@ import { secretStore, androidSecretAuthentication } from '../../services';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
 import { exportSettings, importSettings } from './settingsBackup';
+import { decryptBackup, encryptBackup, EncryptedBackupError } from './encryptedBackup';
 import { providerErrorKey } from './profileErrors';
 import { modelCache } from '../models/modelCache';
 import { fetchSavedModels } from '../models/modelService';
@@ -169,23 +170,57 @@ export function SettingsDialog() {
     finally { setBusy(false); operationLock.current = false; }
   };
   const backupInput = useRef<HTMLInputElement>(null);
-  const exportBackup = () => {
+  const [backupPassphrase, setBackupPassphrase] = useState('');
+  const [encryptedImport, setEncryptedImport] = useState<string | null>(null);
+  const exportBackup = async () => {
     try {
-      const url = URL.createObjectURL(new Blob([exportSettings(settings)], { type: 'application/json' }));
-      const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'forgeai-settings.json'; anchor.click();
+      const plain = exportSettings(settings);
+      let content = plain;
+      let name = 'forgeai-settings.json';
+      if (backupPassphrase) {
+        content = await encryptBackup(plain, backupPassphrase);
+        name = 'forgeai-settings.encrypted.json';
+      }
+      const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch { setStatus({ kind: 'error', message: t('settingsBackupFailed') }); }
+      setBackupPassphrase('');
+    } catch (error) {
+      setStatus({ kind: 'error', message: t(error instanceof EncryptedBackupError && error.code === 'passphraseTooShort' ? 'backupPassphraseTooShort' : 'settingsBackupFailed') });
+    }
   };
-  const importBackup = async (file: File) => {
-    if (file.size > 1024 * 1024 || !mayDiscard() || !window.confirm(t('settingsBackupConfirm'))) return;
+  const applyImport = async (raw: string) => {
     setBusy(true);
     try {
-      const next = importSettings(await file.text(), useAppStore.getState().settings);
+      const next = importSettings(raw, useAppStore.getState().settings);
       useAppStore.getState().setSettings(next);
       await i18n.changeLanguage(next.language);
       setStatus({ kind: 'success', message: t('settingsBackupSuccess') });
     } catch { setStatus({ kind: 'error', message: t('settingsBackupError') }); }
     finally { setBusy(false); }
+  };
+  const importBackup = async (file: File) => {
+    if (file.size > 2 * 1024 * 1024 || !mayDiscard() || !window.confirm(t('settingsBackupConfirm'))) return;
+    const raw = await file.text();
+    if (raw.includes('"forgeai-encrypted-settings"')) {
+      setEncryptedImport(raw);
+      return;
+    }
+    await applyImport(raw);
+  };
+  const decryptImport = async () => {
+    if (!encryptedImport || !backupPassphrase) return;
+    setBusy(true);
+    try {
+      const plain = await decryptBackup(encryptedImport, backupPassphrase);
+      setBackupPassphrase('');
+      setEncryptedImport(null);
+      setBusy(false);
+      await applyImport(plain);
+    } catch (error) {
+      setBusy(false);
+      setStatus({ kind: 'error', message: t(error instanceof EncryptedBackupError && error.code === 'wrongPassphrase' ? 'backupWrongPassphrase' : 'settingsBackupError') });
+    }
   };
   const duplicate = () => {
     if (!saved || !mayDiscard()) return;
@@ -260,8 +295,12 @@ export function SettingsDialog() {
               <div className="settings-more-actions">
                 {saved && <><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></>}
                 {androidSecretAuthentication.supported && <label className="check-setting"><input type="checkbox" checked={authEnabled === true} disabled={busy || authEnabled === null} onChange={event => void toggleAuthentication(event.target.checked)} />{t('secretAuthenticationToggle')}</label>}
-                <button className="secondary-button" type="button" disabled={busy} onClick={exportBackup}>{t('settingsBackupExport')}</button>
+                <button className="secondary-button" type="button" disabled={busy} onClick={() => void exportBackup()}>{t('settingsBackupExport')}</button>
                 <button className="secondary-button" type="button" disabled={busy} onClick={() => backupInput.current?.click()}>{t('settingsBackupImport')}</button>
+                <label className="setting-label" htmlFor="backup-passphrase">{t('backupPassphrase')}</label>
+                <input id="backup-passphrase" type="password" autoComplete="new-password" value={backupPassphrase} disabled={busy} onChange={event => setBackupPassphrase(event.target.value)} />
+                <p className="muted">{t('backupPassphraseHint')}</p>
+                {encryptedImport && <button className="secondary-button" type="button" disabled={busy || !backupPassphrase} onClick={() => void decryptImport()}>{t('backupDecryptImport')}</button>}
                 <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importBackup(file); }} />
                 <p className="muted">{t('testConnectionHint')}</p>
                 <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('test')}>{t('testConnection')}</button>

@@ -312,5 +312,10 @@
   "settingsBackupSuccess": "تنظیمات وارد شد. کلیدهای API پروفایل‌های واردشده را وارد کنید.",
   "settingsBackupError": "ورود تنظیمات ناموفق بود. فایل نامعتبر است.",
   "settingsBackupConfirm": "پروفایل‌ها به صورت جدید وارد شوند و تنظیمات ظاهر اعمال شوند؟",
-  "settingsBackupFailed": "خروجی تنظیمات ناموفق بود."
+  "settingsBackupFailed": "خروجی تنظیمات ناموفق بود.",
+  "backupPassphrase": "عبارت عبور پشتیبان (اختیاری)",
+  "backupPassphraseHint": "برای خروجی ساده خالی بگذارید. خروجی رمزنگاری‌شده حداقل ۱۲ نویسه می‌خواهد و کلیدها را به‌صورت خوانا ذخیره نمی‌کند.",
+  "backupPassphraseTooShort": "عبارت عبور باید حداقل ۱۲ نویسه باشد.",
+  "backupWrongPassphrase": "عبارت عبور نادرست است یا فایل آسیب دیده است.",
+  "backupDecryptImport": "رمزگشایی و ورود"
 }

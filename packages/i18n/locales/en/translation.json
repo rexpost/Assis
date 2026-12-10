@@ -312,5 +312,10 @@
   "settingsBackupSuccess": "Settings imported. Enter API keys for imported profiles.",
   "settingsBackupError": "Could not import settings. The file is invalid.",
   "settingsBackupConfirm": "Import profiles as new profiles and apply appearance preferences?",
-  "settingsBackupFailed": "Could not export settings."
+  "settingsBackupFailed": "Could not export settings.",
+  "backupPassphrase": "Backup passphrase (optional)",
+  "backupPassphraseHint": "Leave empty for a plain export. An encrypted export needs at least 12 characters and stores no readable keys.",
+  "backupPassphraseTooShort": "The passphrase must be at least 12 characters.",
+  "backupWrongPassphrase": "Wrong passphrase or damaged file.",
+  "backupDecryptImport": "Decrypt and import"
 }
