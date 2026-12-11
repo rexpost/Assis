@@ -512,3 +512,11 @@ input, textarea, select { color: var(--text); }
 .memory-entry > div { display: flex; flex: 0 0 auto; }
 .memory-forget { margin-top: 12px; }
 .onboarding-memory-optin { margin: 12px 0 0; justify-content: flex-start; text-align: start; font-size: 10px; }
+
+/* Manual Android workspace; data is plain text, never rendered as Markdown. */
+.saf-workspace-panel { display: grid; gap: 8px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.saf-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.saf-list { display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.saf-list button { justify-content: flex-start; min-width: 0; }
+.saf-list bdi, .saf-path { overflow-wrap: anywhere; min-width: 0; }
+.saf-preview { unicode-bidi: isolate; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }

@@ -113,6 +113,56 @@ async fn set_secret_auth(window: tauri::WebviewWindow, state: tauri::State<'_, S
     state.0.run_mobile_plugin::<serde_json::Value>("setAuth", serde_json::json!({"enabled": enabled})).map(|_| ()).map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "android")]
+mod android_workspace {
+    use tauri::{Manager, Runtime, plugin::{Builder, PluginHandle, TauriPlugin}};
+    pub struct SafWorkspace<R: Runtime>(pub PluginHandle<R>);
+    pub fn init<R: Runtime>() -> TauriPlugin<R> {
+        Builder::new("saf-workspace").setup(|app, api| {
+            let handle = api.register_android_plugin("com.forgeai.app", "SafWorkspacePlugin")?;
+            app.manage(SafWorkspace(handle));
+            Ok(())
+        }).build()
+    }
+}
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn workspace_read_only(window: tauri::WebviewWindow, state: tauri::State<'_, android_workspace::SafWorkspace<tauri::Wry>>, action: String, payload: serde_json::Value) -> Result<serde_json::Value, String> {
+    let max_payload = if action == "chooseCopyDestination" { 262144 } else { 4096 };
+    if window.label() != "main" || !payload.is_object() || payload.to_string().len() > max_payload {
+        return Err("safUnavailable".into());
+    }
+    match action.as_str() {
+        "choose" | "status" | "clear" | "list" | "read" | "search" | "agentAudit" | "clearCache" | "editSnapshot" | "chooseCopyDestination" | "commitCopy" | "cancelCopy" => state.0.run_mobile_plugin::<serde_json::Value>(&action, payload).map_err(|e| e.to_string()),
+        _ => Err("safUnavailable".into()),
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android_device {
+    use tauri::{Manager, Runtime, plugin::{Builder, PluginHandle, TauriPlugin}};
+    pub struct DeviceTools<R: Runtime>(pub PluginHandle<R>);
+    pub fn init<R: Runtime>() -> TauriPlugin<R> {
+        Builder::new("device-tools").setup(|app, api| {
+            let handle = api.register_android_plugin("com.forgeai.app", "DeviceToolsPlugin")?;
+            app.manage(DeviceTools(handle));
+            Ok(())
+        }).build()
+    }
+}
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn device_tool(window: tauri::WebviewWindow, state: tauri::State<'_, android_device::DeviceTools<tauri::Wry>>, action: String, payload: serde_json::Value) -> Result<serde_json::Value, String> {
+    let max_payload = match action.as_str() { "voiceSpeak" => 16384, "organizerPrepare" => 8192, "organizerList" => 4096, _ => 2048 };
+    if window.label() != "main" || !payload.is_object() || payload.to_string().len() > max_payload {
+        return Err("deviceUnavailable".into());
+    }
+    match action.as_str() {
+        "status" | "setEnabled" | "denied" | "searchContacts" | "dial" | "setDirectEnabled" | "prepareDirectCall" | "confirmDirectCall" | "cancelDirectCall" | "voiceListen" | "voiceSpeak" | "voiceEndPush" | "voiceCancel" | "organizerChoose" | "organizerStatus" | "organizerList" | "organizerPrepare" | "organizerApply" | "organizerAcknowledge" | "organizerCancel" | "organizerClear" | "termuxStatus" | "termuxRequestPermission" | "termuxRun" => state.0.run_mobile_plugin::<serde_json::Value>(&action, payload).map_err(|e| e.to_string()),
+        _ => Err("deviceUnavailable".into()),
+    }
+}
+
 #[tauri::command]
 fn load_env_config() -> Result<Option<NativeConfig>, String> {
     let mut file_config = ConfigFile::default();
@@ -166,7 +216,7 @@ fn load_env_config() -> Result<Option<NativeConfig>, String> {
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_http::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(android_secure::init()).invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, has_secret, secret_auth_status, set_secret_auth, load_env_config]);
+    let builder = builder.plugin(android_secure::init()).plugin(android_workspace::init()).plugin(android_device::init()).invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, has_secret, secret_auth_status, set_secret_auth, load_env_config, workspace_read_only, device_tool]);
     #[cfg(not(target_os = "android"))]
     let builder = builder.invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, load_env_config]);
     builder

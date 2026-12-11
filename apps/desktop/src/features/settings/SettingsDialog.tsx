@@ -3,13 +3,18 @@ import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircl
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
-import { ProviderError, type ModelInfo, type ProviderProfile } from '@forge-ai/core';
+import { ProviderError, LANGUAGE_NAMES, SUPPORTED_LANGUAGES, isSupportedLanguage, type ModelInfo, type ProviderProfile } from '@forge-ai/core';
 import { DEFAULT_CONVERSATION_SETTINGS, secretErrorKey } from '@forge-ai/storage';
 import { secretStore, androidSecretAuthentication } from '../../services';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
+import { DeviceToolsPanel } from '../device/DeviceToolsPanel';
+import { SafWorkspacePanel } from '../workspace/SafWorkspacePanel';
+import { RemoteWorkspacePanel } from '../workspace/RemoteWorkspacePanel';
+import { safWorkspace } from '../workspace/safWorkspace';
 import { exportSettings, importSettings } from './settingsBackup';
-import { decryptBackup, encryptBackup, EncryptedBackupError } from './encryptedBackup';
+import { exportWithCredentials, importDecryptedSettings } from './credentialBackup';
+import { decryptBackup, encryptBackup, ENCRYPTED_BACKUP_FORMAT, EncryptedBackupError } from './encryptedBackup';
 import { providerErrorKey } from './profileErrors';
 import { modelCache } from '../models/modelCache';
 import { fetchSavedModels } from '../models/modelService';
@@ -171,10 +176,14 @@ export function SettingsDialog() {
   };
   const backupInput = useRef<HTMLInputElement>(null);
   const [backupPassphrase, setBackupPassphrase] = useState('');
+  const [backupIncludeKeys, setBackupIncludeKeys] = useState(false);
   const [encryptedImport, setEncryptedImport] = useState<string | null>(null);
   const exportBackup = async () => {
+    if (busy || (backupIncludeKeys && (!backupPassphrase || !window.confirm(t('backupIncludeKeysConfirm'))))) return;
+    if (backupPassphrase && backupPassphrase.length < 12) { setStatus({ kind: 'error', message: t('backupPassphraseTooShort') }); return; }
+    setBusy(true);
     try {
-      const plain = exportSettings(settings);
+      const plain = backupIncludeKeys ? await exportWithCredentials(settings, secretStore) : exportSettings(settings);
       let content = plain;
       let name = 'forgeai-settings.json';
       if (backupPassphrase) {
@@ -185,28 +194,34 @@ export function SettingsDialog() {
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setBackupPassphrase('');
+      setBackupIncludeKeys(false);
     } catch (error) {
-      setStatus({ kind: 'error', message: t(error instanceof EncryptedBackupError && error.code === 'passphraseTooShort' ? 'backupPassphraseTooShort' : 'settingsBackupFailed') });
-    }
+      setStatus({ kind: 'error', message: t(error instanceof EncryptedBackupError && error.code === 'passphraseTooShort' ? 'backupPassphraseTooShort' : secretErrorKey(error, 'settingsBackupFailed')) });
+    } finally { setBusy(false); }
   };
-  const applyImport = async (raw: string) => {
+  const applyImport = async (raw: string, decrypted = false) => {
     setBusy(true);
     try {
-      const next = importSettings(raw, useAppStore.getState().settings);
+      const current = useAppStore.getState().settings;
+      const next = decrypted ? await importDecryptedSettings(raw, current, secretStore) : importSettings(raw, current);
       useAppStore.getState().setSettings(next);
       await i18n.changeLanguage(next.language);
       setStatus({ kind: 'success', message: t('settingsBackupSuccess') });
-    } catch { setStatus({ kind: 'error', message: t('settingsBackupError') }); }
+    } catch (error) { setStatus({ kind: 'error', message: t(secretErrorKey(error, 'settingsBackupError')) }); }
     finally { setBusy(false); }
   };
   const importBackup = async (file: File) => {
-    if (file.size > 2 * 1024 * 1024 || !mayDiscard() || !window.confirm(t('settingsBackupConfirm'))) return;
-    const raw = await file.text();
-    if (raw.includes('"forgeai-encrypted-settings"')) {
-      setEncryptedImport(raw);
-      return;
-    }
-    await applyImport(raw);
+    if (file.size > 2 * 1024 * 1024) { setStatus({ kind: 'error', message: t('settingsBackupError') }); return; }
+    if (!mayDiscard() || !window.confirm(t('settingsBackupConfirm'))) return;
+    setBusy(true);
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw) as { format?: unknown } | null;
+      if (parsed?.format === ENCRYPTED_BACKUP_FORMAT) { setEncryptedImport(raw); return; }
+      setEncryptedImport(null);
+      await applyImport(raw);
+    } catch { setStatus({ kind: 'error', message: t('settingsBackupError') }); }
+    finally { setBusy(false); }
   };
   const decryptImport = async () => {
     if (!encryptedImport || !backupPassphrase) return;
@@ -216,7 +231,7 @@ export function SettingsDialog() {
       setBackupPassphrase('');
       setEncryptedImport(null);
       setBusy(false);
-      await applyImport(plain);
+      await applyImport(plain, true);
     } catch (error) {
       setBusy(false);
       setStatus({ kind: 'error', message: t(error instanceof EncryptedBackupError && error.code === 'wrongPassphrase' ? 'backupWrongPassphrase' : 'settingsBackupError') });
@@ -288,7 +303,7 @@ export function SettingsDialog() {
                 <button className="add-profile-button" disabled={busy} onClick={() => { if (mayDiscard()) loadDraft({ ...createProfile('custom'), name: t('presetCustom') }); }}><Plus size={16} />{t('addProvider')}</button>
                 <div className="settings-nav-label settings-nav-spaced">{t('appearance')}</div>
                 <label className="setting-label">{t('theme')}</label><select aria-label={t('theme')} value={settings.theme} onChange={event => patchSettings({ theme: event.target.value as 'system' | 'light' | 'dark' })}><option value="system">{t('themeSystem')}</option><option value="light">{t('themeLight')}</option><option value="dark">{t('themeDark')}</option></select>
-                <label className="setting-label">{t('language')}</label><select aria-label={t('language')} value={settings.language} onChange={event => { const language = event.target.value as 'en' | 'fa'; patchSettings({ language }); void i18n.changeLanguage(language); }}><option value="en">{t('english')}</option><option value="fa">{t('persian')}</option></select>
+                <label className="setting-label">{t('language')}</label><select aria-label={t('language')} value={settings.language} onChange={event => { const language = event.target.value; if (isSupportedLanguage(language)) { patchSettings({ language }); void i18n.changeLanguage(language); } }}>{SUPPORTED_LANGUAGES.map(code => <option key={code} value={code}>{LANGUAGE_NAMES[code]}{code !== 'en' && code !== 'fa' ? ' *' : ''}</option>)}</select><small>{t('languagePreview')}</small>
                 <label className="check-setting"><input type="checkbox" checked={settings.replyInUiLanguage} onChange={event => patchSettings({ replyInUiLanguage: event.target.checked })} />{t('replyLanguage')}</label>
                 {settings.language === 'fa' && <label className="check-setting"><input type="checkbox" checked={settings.usePersianDigits} onChange={event => patchSettings({ usePersianDigits: event.target.checked })} />{t('persianDigits')}</label>}
               </aside>
@@ -298,19 +313,24 @@ export function SettingsDialog() {
                 <button className="secondary-button" type="button" disabled={busy} onClick={() => void exportBackup()}>{t('settingsBackupExport')}</button>
                 <button className="secondary-button" type="button" disabled={busy} onClick={() => backupInput.current?.click()}>{t('settingsBackupImport')}</button>
                 <label className="setting-label" htmlFor="backup-passphrase">{t('backupPassphrase')}</label>
-                <input id="backup-passphrase" type="password" autoComplete="new-password" value={backupPassphrase} disabled={busy} onChange={event => setBackupPassphrase(event.target.value)} />
+                <input id="backup-passphrase" type="password" autoComplete="new-password" value={backupPassphrase} disabled={busy} onChange={event => { setBackupPassphrase(event.target.value); if (!event.target.value) setBackupIncludeKeys(false); }} />
                 <p className="muted">{t('backupPassphraseHint')}</p>
+                <label className="check-setting"><input type="checkbox" checked={backupIncludeKeys} disabled={busy || !backupPassphrase} onChange={event => setBackupIncludeKeys(event.target.checked)} />{t('backupIncludeKeys')}</label>
                 {encryptedImport && <button className="secondary-button" type="button" disabled={busy || !backupPassphrase} onClick={() => void decryptImport()}>{t('backupDecryptImport')}</button>}
                 <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importBackup(file); }} />
                 <p className="muted">{t('testConnectionHint')}</p>
                 <button className="secondary-button" disabled={busy || keyLoading} onClick={() => void run('test')}>{t('testConnection')}</button>
                 <button className="secondary-button" type="button" onClick={() => setMemoryOpen(true)}>{t('memoryTitle')}</button>
-                <button className="secondary-button" type="button" onClick={() => { modelCache.clear(); setModels([]); void import('../chat/MarkdownBody').then(module => { module.clearMarkdownCache(); setStatus({ kind: 'success', message: t('cacheCleared') }); }); }}>{t('clearCache')}</button>
+                <button className="secondary-button" type="button" onClick={() => { modelCache.clear(); setModels([]); void Promise.all([import('../chat/MarkdownBody').then(module => module.clearMarkdownCache()), safWorkspace.supported ? safWorkspace.clearCache() : Promise.resolve()]).then(() => setStatus({ kind: 'success', message: t('cacheCleared') })).catch(() => setStatus({ kind: 'error', message: t('safUnavailable') })); }}>{t('clearCache')}</button>
                 {saved && settings.profiles.length > 1 && <button className="danger-ghost" disabled={busy} onClick={() => void remove()}><Trash2 size={15} />{t('deleteProfile')}</button>}
                 {busy && operation.current && <button className="secondary-button" onClick={() => operation.current?.abort()}>{t('stop')}</button>}
               </div>
             </div>
           </details>
+
+          {capabilities.isAndroid && capabilities.isTauri && <><SafWorkspacePanel /><DeviceToolsPanel /></>}
+
+          {capabilities.supportsNativeSecretStorage && <RemoteWorkspacePanel />}
 
           {status && <div role="status" className={`settings-status status-${status.kind}`}>{status.kind === 'busy' ? <RefreshCw size={15} /> : status.kind === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}<span>{status.message}</span></div>}
           {capabilities.isAndroid && <p className="warning-note">{t('androidKeyStorageWarning')}</p>}

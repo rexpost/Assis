@@ -49,6 +49,24 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   const rust = await fs.readFile(path.join(repoRoot, 'apps/desktop/src-tauri/src/lib.rs'), 'utf8');
   assert.match(rust, /register_android_plugin\("com\.forgeai\.app", "SecureStorePlugin"\)/);
   assert.match(rust, /builder\.plugin\(android_secure::init\(\)\)/);
+  for (const name of ['SafWorkspacePlugin.kt', 'SafPolicy.kt', 'SafVersionCache.kt', 'SafEditPolicy.kt']) {
+    assert.equal(await fs.readFile(path.join(root, 'app/src/main/java/com/forgeai/app', name), 'utf8'), await fs.readFile(path.join(repoRoot, 'apps/desktop/src-tauri/android-workspace', name), 'utf8'));
+  }
+  assert.match(rust, /register_android_plugin\("com\.forgeai\.app", "SafWorkspacePlugin"\)/);
+  assert.match(rust, /"editSnapshot" \| "chooseCopyDestination" \| "commitCopy" \| "cancelCopy"/);
+  assert.equal((manifest.match(/android\.permission\.READ_CONTACTS/g) ?? []).length, 1);
+  for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt']) {
+    assert.equal(await fs.readFile(path.join(root, 'app/src/main/java/com/forgeai/app', name), 'utf8'), await fs.readFile(path.join(repoRoot, 'apps/desktop/src-tauri/android-device', name), 'utf8'));
+  }
+  assert.match(rust, /register_android_plugin\("com\.forgeai\.app", "DeviceToolsPlugin"\)/);
+  assert.equal((manifest.match(/android\.permission\.RECORD_AUDIO/g) ?? []).length, 1);
+  assert.match(manifest, /android\.speech\.RecognitionService/);
+  assert.match(manifest, /android\.intent\.action\.TTS_SERVICE/);
+  assert.equal((manifest.match(/android\.permission\.CALL_PHONE/g) ?? []).length, 1);
+  assert.match(manifest, /android:name="android\.hardware\.telephony" android:required="false"/);
+  assert.equal((manifest.match(/com\.termux\.permission\.RUN_COMMAND/g) ?? []).length, 1);
+  assert.match(manifest, /<package android:name="com\.termux"/);
+  assert.doesNotMatch(manifest, /MANAGE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_CALL_LOG|WRITE_CALL_LOG/);
 });
 
 
@@ -78,6 +96,8 @@ test('Android CI preparation replaces nested compileSdk release DSL safely', asy
 test('Android CI preparation adds separate release signing properties when configured', async (t) => {
   const root = await fixture();
   t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const gradlePath = path.join(root, 'app', 'build.gradle.kts');
+  await fs.writeFile(gradlePath, 'import java.util.Properties\n\n' + await fs.readFile(gradlePath, 'utf8'));
   const keystore = path.join(root, 'upload-key.jks');
   await fs.writeFile(keystore, 'fixture-only-not-a-real-keystore');
   const result = spawnSync(process.execPath, [script], {
@@ -99,5 +119,7 @@ test('Android CI preparation adds separate release signing properties when confi
   assert.match(properties, /storePassword=store-pass/);
   assert.match(properties, /keyPassword=key-pass/);
   assert.match(gradle, /create\("forgeAiRelease"\)/);
+  assert.equal((gradle.match(/^import java\.util\.Properties$/gm) ?? []).length, 1);
+  assert.match(gradle, /FileInputStream\(propertiesFile\)\.use \{ properties\.load\(it\) \}/);
   assert.match(gradle, /signingConfig = signingConfigs\.getByName\("forgeAiRelease"\)/);
 });

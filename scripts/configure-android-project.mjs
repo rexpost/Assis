@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { javaPropertyValue } from './android-signing.mjs';
 
 const projectRoot = process.env.TAURI_ANDROID_PROJECT_PATH
   ? path.resolve(process.env.TAURI_ANDROID_PROJECT_PATH)
@@ -99,24 +100,22 @@ if (signingEnabled) {
   const required = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
   for (const key of required) if (!process.env[key]) throw new Error(`Missing signing environment variable: ${key}`);
   const propsFile = path.join(projectRoot, 'keystore.properties');
-  const escape = (value) => String(value).replaceAll('\\', '\\\\').replaceAll(':', '\\:').replaceAll('=', '\\=');
   await fs.writeFile(propsFile, [
-    `storeFile=${escape(process.env.ANDROID_KEYSTORE_PATH)}`,
-    `storePassword=${escape(process.env.ANDROID_KEYSTORE_PASSWORD)}`,
-    `keyAlias=${escape(process.env.ANDROID_KEY_ALIAS)}`,
-    `keyPassword=${escape(process.env.ANDROID_KEY_PASSWORD)}`,
+    `storeFile=${javaPropertyValue(process.env.ANDROID_KEYSTORE_PATH)}`,
+    `storePassword=${javaPropertyValue(process.env.ANDROID_KEYSTORE_PASSWORD)}`,
+    `keyAlias=${javaPropertyValue(process.env.ANDROID_KEY_ALIAS)}`,
+    `keyPassword=${javaPropertyValue(process.env.ANDROID_KEY_PASSWORD)}`,
     '',
   ].join('\n'), { mode: 0o600 });
 
   if (!gradle.includes('create("forgeAiRelease")')) {
-    gradle = gradle.replace(/^import .*$/m, (line) => line).replace(
-      /^plugins\s*\{/m,
-      'import java.io.FileInputStream\nimport java.util.Properties\n\nplugins {'
-    );
+    const imports = ['java.io.FileInputStream', 'java.util.Properties'].filter(name =>
+      !gradle.split(/\r?\n/).some(line => line.trim() === `import ${name}`));
+    if (imports.length) gradle = `${imports.map(name => `import ${name}`).join('\n')}\n${gradle}`;
     const androidOpen = gradle.indexOf('android {');
     if (androidOpen < 0) throw new Error('Could not find android block for release signing configuration.');
     const androidBrace = androidOpen + 'android {'.length;
-    const signingBlock = `\n    signingConfigs {\n        create("forgeAiRelease") {\n            val propertiesFile = rootProject.file("keystore.properties")\n            val properties = Properties()\n            properties.load(FileInputStream(propertiesFile))\n            storeFile = file(properties["storeFile"] as String)\n            storePassword = properties["storePassword"] as String\n            keyAlias = properties["keyAlias"] as String\n            keyPassword = properties["keyPassword"] as String\n        }\n    }\n`;
+    const signingBlock = `\n    signingConfigs {\n        create("forgeAiRelease") {\n            val propertiesFile = rootProject.file("keystore.properties")\n            val properties = Properties()\n            FileInputStream(propertiesFile).use { properties.load(it) }\n            storeFile = file(properties["storeFile"] as String)\n            storePassword = properties["storePassword"] as String\n            keyAlias = properties["keyAlias"] as String\n            keyPassword = properties["keyPassword"] as String\n        }\n    }\n`;
     gradle = `${gradle.slice(0, androidBrace)}${signingBlock}${gradle.slice(androidBrace)}`;
   }
   const releaseBlock = /getByName\("release"\)\s*\{/m;
@@ -140,6 +139,12 @@ const main = path.join(projectRoot, 'app', 'src', 'main');
 const kotlin = path.join(main, 'java', 'com', 'forgeai', 'app');
 await fs.mkdir(kotlin, { recursive: true });
 await fs.copyFile(fileURLToPath(new URL('../apps/desktop/src-tauri/android-secure-store/SecureStorePlugin.kt', import.meta.url)), path.join(kotlin, 'SecureStorePlugin.kt'));
+for (const name of ['SafPolicy.kt', 'SafVersionCache.kt', 'SafEditPolicy.kt', 'SafWorkspacePlugin.kt']) {
+  await fs.copyFile(fileURLToPath(new URL(`../apps/desktop/src-tauri/android-workspace/${name}`, import.meta.url)), path.join(kotlin, name));
+}
+for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt']) {
+  await fs.copyFile(fileURLToPath(new URL(`../apps/desktop/src-tauri/android-device/${name}`, import.meta.url)), path.join(kotlin, name));
+}
 for (const [folder, filename, content] of [
   ['values', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">Unlock ForgeAI saved credentials</string></resources>'],
   ['values-fa', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">باز کردن قفل اطلاعات ورود ذخیره‌شده فورج‌اِی‌آی</string></resources>'],
@@ -156,6 +161,24 @@ if (!manifest.includes('android.permission.INTERNET')) {
   manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.INTERNET" />');
 }
 if (!manifest.includes('android.permission.USE_BIOMETRIC')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC" />');
+if (!manifest.includes('android.permission.READ_CONTACTS')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.READ_CONTACTS" />');
+if (!manifest.includes('android.permission.RECORD_AUDIO')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />');
+if (!manifest.includes('android.permission.CALL_PHONE')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.CALL_PHONE" />');
+if (!manifest.includes('com.termux.permission.RUN_COMMAND')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />');
+if (!manifest.includes('android:name="com.termux"')) {
+  const query = '<package android:name="com.termux" />';
+  if (/<queries\b[^>]*\/>/.test(manifest)) manifest = manifest.replace(/<queries\b[^>]*\/>/, `<queries>${query}</queries>`);
+  else if (/<\/queries>/.test(manifest)) manifest = manifest.replace('</queries>', `${query}</queries>`);
+  else manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <queries>${query}</queries>`);
+}
+if (!manifest.includes('android.hardware.telephony')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-feature android:name="android.hardware.telephony" android:required="false" />');
+for (const action of ['android.speech.RecognitionService', 'android.intent.action.TTS_SERVICE']) {
+  if (manifest.includes(action)) continue;
+  const query = `<intent><action android:name="${action}" /></intent>`;
+  if (/<queries\b[^>]*\/>/.test(manifest)) manifest = manifest.replace(/<queries\b[^>]*\/>/, `<queries>${query}</queries>`);
+  else if (/<\/queries>/.test(manifest)) manifest = manifest.replace('</queries>', `${query}</queries>`);
+  else manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <queries>${query}</queries>`);
+}
 manifest = manifest.replace(/<application\b([^>]*?)(\/?)>/, (_, attrs, close) => {
   const cleaned = attrs.replace(/\s+android:(?:dataExtractionRules|fullBackupContent)="[^"]*"/g, '');
   return `<application${cleaned} android:dataExtractionRules="@xml/forge_data_extraction" android:fullBackupContent="@xml/forge_backup"${close}>`;

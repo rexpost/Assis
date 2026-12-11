@@ -11,6 +11,7 @@ const DemoPanel = lazy(() => import('./DemoPanel').then(module => ({ default: mo
 import { useAppStore } from '../../store';
 import { useChat } from '../../hooks/useChat';
 import { capabilities } from '../../capabilities';
+import { VoiceControls } from '../device/VoiceControls';
 
 export function ChatView() {
   const sessionId = useAppStore(state => state.activeSessionId);
@@ -28,6 +29,8 @@ function ChatViewBody() {
   const demoActive = useAppStore((state) => state.demoActive);
   const { send, stop, retry } = useChat();
   const activeProfile = settings.profiles.find((item) => item.id === session?.profileId) ?? settings.profiles.find((item) => item.id === settings.activeProfileId);
+  const lastReply = session?.messages.filter(message => message.role === 'assistant' && message.status === 'complete').at(-1)?.content ?? '';
+  const settingsOpen = useAppStore(state => state.settingsOpen);
   const isGenerating = Boolean(session?.messages.some((message) => message.role === 'assistant' && message.status === 'streaming'));
   const hasMessages = Boolean(session?.messages.length);
   const conversation = settings.conversation ?? DEFAULT_CONVERSATION_SETTINGS;
@@ -99,6 +102,7 @@ function ChatViewBody() {
           <textarea disabled={savingFiles} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
           <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={() => void submit()} disabled={(!input.trim() && !draft.records.length) || draft.busy || savingFiles || budgetHardStop} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
         </div>
+        {capabilities.isAndroid && capabilities.isTauri && session && <VoiceControls language={settings.language} reply={lastReply} disabled={settingsOpen || pickerOpen || isGenerating || savingFiles} onTranscript={text => setInput(previous => previous.trim() ? `${previous} ${text}` : text)} />}
         {budgetHardStop && <p className="warning-note session-budget-note">{t('sessionBudgetReached')}</p>}{!budgetHardStop && budgetWarning && <p className="warning-note session-budget-note">{t('sessionBudgetWarning')}</p>}
         <div className="composer-disclaimer"><span>{t('networkHint')}</span><span className="session-usage-meter" dir="ltr">{t('sessionUsageMeter', { tokens: usage.tokens })}{usage.cost > 0 ? ` · ${usage.currency && /^[A-Z]{3}$/.test(usage.currency) ? new Intl.NumberFormat(undefined, { style: 'currency', currency: usage.currency }).format(usage.cost) : `${usage.cost.toFixed(4)} ${usage.currency ?? ''}`}` : ''}</span></div>
       </div>

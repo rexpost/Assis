@@ -1,3 +1,4 @@
+import { languageDirection } from '@forge-ai/core';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
@@ -8,6 +9,7 @@ const SettingsDialog = lazy(() => import('../features/settings/SettingsDialog').
 const OnboardingDialog = lazy(() => import('./OnboardingDialog').then(module => ({ default: module.OnboardingDialog })));
 import { useAppStore } from '../store';
 import { loadNativeConfig } from '../services';
+import { safWorkspace } from '../features/workspace/safWorkspace';
 
 export function App() {
   const { i18n, t } = useTranslation();
@@ -19,6 +21,15 @@ export function App() {
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const setSidebarOpen = useAppStore((state) => state.setSidebarOpen);
   const nativeConfigLoaded = useRef(false);
+  const workspaceChecked = useRef(false);
+
+  useEffect(() => {
+    if (!workspaceChecked.current && safWorkspace.supported) {
+      workspaceChecked.current = true;
+      // Startup verifies the persisted grant. The panel rechecks and displays errors.
+      void safWorkspace.status().catch(() => undefined);
+    }
+  }, []);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -39,7 +50,7 @@ export function App() {
   useEffect(() => {
     if (i18n.language !== language) void i18n.changeLanguage(language);
     document.documentElement.lang = language;
-    document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = languageDirection(language);
     document.title = t('appName');
   }, [i18n, language, t]);
 
