@@ -22,6 +22,7 @@ export class AnthropicProvider implements ProviderAdapter {
       const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: anthropicMessageContent(message.content, request.attachments) } : message).filter(message => message.role !== 'system');
       const response = await providerFetch(`${request.profile.baseUrl.replace(/\/+$/, '')}/v1/messages`, {
         method: 'POST', headers,
+        ...(request.rejectRedirects ? { redirect: 'error' as const } : {}),
         body: JSON.stringify({
           model: request.profile.model,
           max_tokens: request.profile.maxTokens,

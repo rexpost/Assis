@@ -22,6 +22,7 @@ export class GeminiProvider implements ProviderAdapter {
       const system = request.systemPrompt ?? request.messages.find((message) => message.role === 'system')?.content;
       const response = await providerFetch(url, {
         method: 'POST', headers,
+        ...(request.rejectRedirects ? { redirect: 'error' as const } : {}),
         body: JSON.stringify({
           contents,
           ...(system || request.systemSuffix ? { systemInstruction: { parts: [ ...(system ? [{ text: system }] : []), ...(request.systemSuffix ? [{ text: request.systemSuffix }] : []) ] } } : {}),

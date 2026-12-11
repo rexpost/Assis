@@ -1,3 +1,4 @@
+import { LANGUAGE_NAMES } from '@forge-ai/core';
 import { useCallback } from 'react';
 import { getProvider } from '@forge-ai/providers';
 import { DEFAULT_CONVERSATION_SETTINGS, secretErrorKey } from '@forge-ai/storage';
@@ -153,7 +154,7 @@ export function useChat() {
       if (apiKey && endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new ProviderError('invalid_request', 'insecure endpoint');
       const language = useAppStore.getState().settings.language;
       const replyLanguage = useAppStore.getState().settings.replyInUiLanguage
-        ? `Respond in ${language === 'fa' ? 'Persian' : 'English'} unless the user explicitly requests another language.`
+        ? `Respond in ${LANGUAGE_NAMES[language]} unless the user explicitly requests another language.`
         : '';
       const windowMessages = Math.min(200, Math.max(6, policy.windowMessages || 40));
       const start = policy.summaryEnabled && contextSession.summary ? Math.max(contextSession.summaryMessageCount ?? 0, contextSession.messages.length - windowMessages) : 0;

@@ -14,6 +14,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
       const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: openAIMessageContent(message.content, request.attachments) } : message);
       const response = await providerFetch(endpoint(request.profile.baseUrl, '/chat/completions'), {
         method: 'POST', headers: requestHeaders(request.profile, request.apiKey),
+        ...(request.rejectRedirects ? { redirect: 'error' as const } : {}),
         body: JSON.stringify({
           model: request.profile.model,
           messages: request.systemPrompt
