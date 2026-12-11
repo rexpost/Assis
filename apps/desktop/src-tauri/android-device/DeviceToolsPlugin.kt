@@ -62,7 +62,7 @@ class DeviceArgs {
 }
 
 /** Foreground manual controls only. Never callable from the model tool protocol. */
-@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [Manifest.permission.ANSWER_PHONE_CALLS], alias = "endcall"), Permission(strings = [Manifest.permission.WRITE_CONTACTS], alias = "contactswrite"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux"), Permission(strings = [Manifest.permission.SEND_SMS], alias = "sms"), Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [AssistantTools.ANSWER_PHONE_CALLS], alias = "endcall"), Permission(strings = [Manifest.permission.WRITE_CONTACTS], alias = "contactswrite"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux"), Permission(strings = [Manifest.permission.SEND_SMS], alias = "sms"), Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
 class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     private val enabled = AtomicBoolean(false)
     private val generation = AtomicLong(0)
@@ -384,7 +384,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
         host.runOnUiThread {
             try {
                 check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && enabled.get() && foreground() && !busy.get() && !voice.busy && !endCallPermissionPending && directPermission == null && !termuxPermissionPending)
-                if (ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
+                if (ContextCompat.checkSelfPermission(host, AssistantTools.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
                     invoke.resolve(JSObject().put("granted", true))
                 } else {
                     endCallPermissionPending = true
@@ -398,16 +398,16 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     private fun onEndCallPermission(invoke: Invoke) {
         host.runOnUiThread {
             endCallPermissionPending = false
-            invoke.resolve(JSObject().put("granted", ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED))
+            invoke.resolve(JSObject().put("granted", ContextCompat.checkSelfPermission(host, AssistantTools.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED))
         }
     }
-    @Suppress("DEPRECATION") // Public API 28+, not available for emergency calls; no fallback.
+    @Suppress("DEPRECATION", "NewApi") // Public API 28+ (checked below), not available for emergency calls; no fallback.
     @Command
     fun endCall(invoke: Invoke) {
         host.runOnUiThread {
             try {
                 check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && enabled.get() && foreground() && !busy.get() && !voice.busy && !endCallPermissionPending && directPermission == null && !termuxPermissionPending)
-                if (ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+                if (ContextCompat.checkSelfPermission(host, AssistantTools.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
                     failure(invoke, "end_call", "devicePermissionDenied"); return@runOnUiThread
                 }
                 val telecom = host.getSystemService(TelecomManager::class.java) ?: error("telecom unavailable")
@@ -777,7 +777,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
         "contacts" -> granted()
         "phone" -> phoneGranted()
         "sms" -> ContextCompat.checkSelfPermission(host, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-        "endcall" -> ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+        "endcall" -> ContextCompat.checkSelfPermission(host, AssistantTools.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
         "notifications" -> Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(host, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         else -> false
     }

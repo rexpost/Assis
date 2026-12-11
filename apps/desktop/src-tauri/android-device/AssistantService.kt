@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +30,8 @@ import java.util.concurrent.LinkedBlockingQueue
  */
 class AssistantService : Service() {
     companion object {
+        /** Value of ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE; the constant is declared API 30 but the 3-argument call exists from API 29. */
+        private const val FOREGROUND_SERVICE_TYPE_MICROPHONE = 128
         private const val CHANNEL = "assistant_voice"
         private const val NOTIFICATION_ID = 7421
         private const val ACTION_STOP = "com.forgeai.app.ASSISTANT_STOP"
@@ -120,7 +121,7 @@ class AssistantService : Service() {
         val notification = builder.setSmallIcon(applicationInfo.icon).setContentTitle(if (fa) "دستیار صوتی فعال است" else "Voice assistant is active")
             .setContentText(if (fa) "در حال گوش دادن" else "Listening").setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, if (fa) "توقف" else "Stop", stop).build()).build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(NOTIFICATION_ID, notification)
     }
 

@@ -18,6 +18,8 @@ import java.text.Normalizer
 
 /** Contacts, calls and SMS for the assistant. No focus or confirmation gate: the user's request is the approval. */
 object AssistantTools {
+    /** Literal: the field is API 26+, while the permission is only requested on API 28+. */
+    const val ANSWER_PHONE_CALLS = "android.permission.ANSWER_PHONE_CALLS"
     data class Contact(val name: String, val numbers: List<String>)
 
     private fun has(context: Context, permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -82,10 +84,10 @@ object AssistantTools {
         }
     }
 
-    @SuppressLint("MissingPermission")
+    @SuppressLint("MissingPermission", "NewApi") // Guarded by the API 28 check below.
     fun endCall(context: Context): Boolean {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { "deviceUnavailable" }
-        check(has(context, Manifest.permission.ANSWER_PHONE_CALLS)) { "devicePermissionDenied" }
+        check(has(context, ANSWER_PHONE_CALLS)) { "devicePermissionDenied" }
         return context.getSystemService(TelecomManager::class.java).endCall()
     }
 
