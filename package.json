@@ -19,7 +19,9 @@
     "check": "npm run i18n:check && npm run lint && npm run typecheck && npm test && npm run build",
     "cli": "tsx apps/cli/src/index.ts",
     "build:desktop": "npm run tauri:build -w @forge-ai/desktop",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --grep-invert @visual",
+    "test:visual": "playwright test --grep @visual",
+    "test:host": "node --experimental-strip-types --test tests/security/*.test.mjs tests/build/*.test.mjs tests/isolated/*.test.mjs",
     "app": "tsx apps/cli/src/index.ts",
     "test:security": "node --test tests/security/*.test.mjs"
   },

@@ -11,6 +11,10 @@ import { modelCache } from '../features/models/modelCache';
 import { loadAttachmentInputs } from '../features/attachments/attachmentStore';
 import { loadMemoryEntries } from '../features/memory/memoryStore';
 import { relevantMemoryContext } from '../features/memory/memoryPolicy';
+import { capabilities } from '../capabilities';
+import i18n from '../i18n';
+import { agentSupported, createDesktopAgent, createDeviceAgent, DESKTOP_AGENT_SYSTEM } from '../features/agent/deviceAgent';
+import { FOREGROUND_AGENT_SYSTEM, runForegroundAgent } from '../../../../packages/permissions/src/foreground-agent.mjs';
 
 const controllers = new Map<string, AbortController>();
 
@@ -64,10 +68,11 @@ async function collectText(profile: ProviderProfile, apiKey: string | undefined,
 }
 
 export function useChat() {
-  const send = useCallback(async (content: string, existingUserMessage = false, attachments: AttachmentRef[] = [], expectedSessionId?: string) => {
+  const send = useCallback(async (content: string, existingUserMessage = false, attachments: AttachmentRef[] = [], expectedSessionId?: string, agentMode = false) => {
     const state = useAppStore.getState();
     const session = state.sessions.find((item) => item.id === state.activeSessionId);
     if (!session || (expectedSessionId && expectedSessionId !== session.id) || controllers.has(session.id) || (!content.trim() && !attachments.length)) return false;
+    if (agentMode && (!agentSupported || attachments.length || existingUserMessage)) return false;
     const conversation = state.settings.conversation ?? DEFAULT_CONVERSATION_SETTINGS;
     const currentUsage = sessionUsage(session);
     const tokenBudgetReached = Boolean(conversation.sessionTokenBudget && currentUsage.tokens >= conversation.sessionTokenBudget);
@@ -79,7 +84,7 @@ export function useChat() {
     if (!savedProfile) return false;
     const profile = session.modelOverride ? { ...savedProfile, model: session.modelOverride } : savedProfile;
     const normalized = content.trim();
-    if (!existingUserMessage && state.settings.memoryEnabled) {
+    if (!agentMode && !existingUserMessage && state.settings.memoryEnabled) {
       const explicitProposal = normalized.match(/^remember\s*:\s*([\s\S]{1,500})$/i);
       if (explicitProposal?.[1]?.trim()) state.setMemoryProposal(explicitProposal[1].trim());
     }
@@ -111,6 +116,60 @@ export function useChat() {
     try {
       const settings = useAppStore.getState().settings;
       const policy = settings.conversation ?? conversation;
+      if (agentMode) {
+        let usage: TokenUsage | undefined;
+        const active = () => {
+          const live = useAppStore.getState();
+          const current = live.sessions.find(item => item.id === session.id);
+          const currentProfile = live.settings.profiles.find(item => item.id === current?.profileId) ?? live.settings.profiles.find(item => item.id === live.settings.activeProfileId);
+          return live.activeSessionId === session.id && currentProfile === savedProfile && (current?.modelOverride ?? currentProfile?.model) === profile.model;
+        };
+        const append = (text: string) => {
+          useAppStore.getState().updateMessage(session.id, assistantMessage.id, message => ({ ...message, content: [message.content, text].filter(Boolean).join('\n\n'), usage }));
+          void flushSessionPersistence();
+        };
+        try {
+          const endpoint = new URL(profile.baseUrl);
+          if (endpoint.username || endpoint.password || (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)))) throw new Error('deviceUnavailable');
+          const key = profile.secretRef ? await secretStore.get(profile.secretRef) : null;
+          if (profile.secretRef && key === null) throw new Error('secretKeyInvalidated');
+          const tools = (capabilities.isAndroid ? createDeviceAgent : createDesktopAgent)(controller.signal, active, endpoint.origin);
+          const result = await runForegroundAgent({
+            prompt: normalized, signal: controller.signal, ...tools, onResult: append,
+            request: async messages => {
+              controller.signal.throwIfAborted();
+              if (!active() || document.visibilityState !== 'visible' || !document.hasFocus()) throw new Error('deviceUnavailable');
+              const spent = currentUsage.tokens + (usage?.totalTokens ?? ((usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0)));
+              const cost = currentUsage.cost + (usage?.cost ?? 0);
+              const remaining = policy.hardStop && policy.sessionTokenBudget ? policy.sessionTokenBudget - spent : 4096;
+              if (remaining <= 0 || (policy.hardStop && policy.sessionCostBudget && cost >= policy.sessionCostBudget)) throw new Error('agentBudget');
+              let raw = '';
+              let stepUsage: TokenUsage | undefined;
+              try {
+                for await (const chunk of getProvider(profile.kind).streamChat({
+                  profile: { ...profile, maxTokens: Math.min(profile.maxTokens, 4096, remaining) }, apiKey: key ?? undefined,
+                  messages, signal: controller.signal, rejectRedirects: true,
+                  systemPrompt: (capabilities.isAndroid ? FOREGROUND_AGENT_SYSTEM : DESKTOP_AGENT_SYSTEM) + ' Use ' + LANGUAGE_NAMES[settings.language] + ' for user-facing final text.',
+                })) {
+                  if (chunk.type === 'text' && chunk.text) raw += chunk.text;
+                  if (chunk.type === 'usage') stepUsage = mergeUsage(stepUsage, chunk.usage);
+                  if (new TextEncoder().encode(raw).length > 65536) throw new Error('AGENT_INVALID_RESPONSE');
+                }
+              } finally {
+                usage = addUsage(usage, stepUsage);
+                useAppStore.getState().updateMessage(session.id, assistantMessage.id, message => ({ ...message, usage }));
+              }
+              return raw;
+            },
+          });
+          if (result.final) append(result.final);
+          if (result.reason !== 'complete') append(i18n.t({ repeated: 'agentRepeated', denied: 'agentDenied', failed: 'agentFailed', limit: 'agentLimit' }[result.reason]));
+        } catch {
+          append(i18n.t(controller.signal.aborted ? 'agentStopped' : 'agentFailed'));
+        }
+        useAppStore.getState().updateMessage(session.id, assistantMessage.id, message => ({ ...message, status: 'complete', usage }));
+        return true;
+      }
       let summaryProfile: typeof savedProfile | undefined;
       let summaryKey: string | undefined;
       if (policy.summaryEnabled && policy.summaryModel?.trim()) {

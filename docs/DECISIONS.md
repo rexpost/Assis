@@ -75,3 +75,11 @@ The shared storage package exposes one SecretStore contract. Native desktop keep
 - Retain the original permission package policy and chat-only capability. A native adapter must satisfy the coordinator's atomic compare-and-swap contract before any write is enabled. No arbitrary command executor is enabled.
 - New Android biometric-bound mode uses strong biometrics only, with an empty-store requirement for switching protection. Existing app-level gate is preserved without destructive automatic migration. Provider keys may be exported only with explicit opt-in and passphrase encryption, not in ordinary settings JSON. Memory and custom headers remain excluded.
 - Ten additional locale dictionaries are machine-generated previews with explicit English fallback metadata; they are not complete translations.
+
+## ADR — Phase 1 settings center redesign (2026-12-11)
+
+Use a presentation-only category navigation with a shared provider draft, existing storage and existing native APIs. Keep provider save/error controls visible independently of the selected category; mount native review surfaces only when visible. Model-list discovery occurs when opening the model picker, reuses the bounded cache, and never requires a generation call. Preserve user-selected active providers during desktop environment profile refresh; do not change the explicit environment configuration contract. No new dependencies, storage format, permission grants or execution tools. See `PHASE1_REPORT.md` for verified and unverified checks.
+
+### Foreground chat-agent integration (2026-12-11)
+
+The chat composer now offers an explicit provider-independent agent mode. JSON proposals are parsed by a strict shared protocol; platform adapters retain exact local reviews and native permission/identity checks. Returned contact records are not sent back to providers. Existing Android SAF and Windows single-file checkpoint paths remain the only in-place edit boundaries. The persistent mode preference grants no permissions and cannot authorize background execution. See the latest `PHASE2-REPORT.md` entry for the partial delivery and unverified gates.

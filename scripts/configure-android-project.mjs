@@ -184,11 +184,19 @@ if (!manifest.includes('android.permission.INTERNET')) {
 }
 if (!manifest.includes('android.permission.USE_BIOMETRIC')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC" />');
 if (!manifest.includes('android.permission.READ_CONTACTS')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.READ_CONTACTS" />');
+if (!manifest.includes('android.permission.WRITE_CONTACTS')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.WRITE_CONTACTS" />');
 if (!manifest.includes('android.permission.RECORD_AUDIO')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />');
 if (!manifest.includes('android.permission.CALL_PHONE')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.CALL_PHONE" />');
+if (!manifest.includes('android.permission.ANSWER_PHONE_CALLS')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />');
 if (!manifest.includes('com.termux.permission.RUN_COMMAND')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />');
 if (!manifest.includes('android:name="com.termux"')) {
   const query = '<package android:name="com.termux" />';
+  if (/<queries\b[^>]*\/>/.test(manifest)) manifest = manifest.replace(/<queries\b[^>]*\/>/, `<queries>${query}</queries>`);
+  else if (/<\/queries>/.test(manifest)) manifest = manifest.replace('</queries>', `${query}</queries>`);
+  else manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <queries>${query}</queries>`);
+}
+if (!/<queries\b[\s\S]*?<intent>[\s\S]*?android\.intent\.category\.LAUNCHER[\s\S]*?<\/queries>/.test(manifest)) {
+  const query = '<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>';
   if (/<queries\b[^>]*\/>/.test(manifest)) manifest = manifest.replace(/<queries\b[^>]*\/>/, `<queries>${query}</queries>`);
   else if (/<\/queries>/.test(manifest)) manifest = manifest.replace('</queries>', `${query}</queries>`);
   else manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <queries>${query}</queries>`);

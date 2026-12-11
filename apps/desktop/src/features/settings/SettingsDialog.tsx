@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, RefreshCw, Cpu, Code2, ShieldCheck, Mic, FolderOpen, Brain, Palette, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
@@ -21,6 +21,18 @@ import { modelCache } from '../models/modelCache';
 import { fetchSavedModels } from '../models/modelService';
 const MemoryDialog = lazy(() => import('../memory/MemoryDialog').then(module => ({ default: module.MemoryDialog })));
 
+const sections = [
+  { id: 'connection', label: 'settingsAiModels', icon: Cpu },
+  { id: 'coding', label: 'settingsCoding', icon: Code2 },
+  { id: 'tools', label: 'settingsDevice', icon: ShieldCheck },
+  { id: 'voice', label: 'settingsVoice', icon: Mic },
+  { id: 'files', label: 'settingsFiles', icon: FolderOpen },
+  { id: 'memory', label: 'settingsMemory', icon: Brain },
+  { id: 'more', label: 'settingsAppearance', icon: Palette },
+  { id: 'advanced', label: 'advanced', icon: SlidersHorizontal },
+] as const;
+type SettingsSection = typeof sections[number]['id'];
+
 const presetOrder = ['openai', 'anthropic', 'gemini', 'openrouter', 'ollama', 'custom'];
 
 function sameEndpoint(a: ProviderProfile, b: ProviderProfile) {
@@ -29,6 +41,7 @@ function sameEndpoint(a: ProviderProfile, b: ProviderProfile) {
 export function SettingsDialog() {
   const { t, i18n } = useTranslation();
   const dialogRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
     dialogRef.current?.focus();
@@ -49,10 +62,11 @@ export function SettingsDialog() {
   const [hasKey, setHasKey] = useState(false);
   const [replaceKey, setReplaceKey] = useState(false);
   const [removeKey, setRemoveKey] = useState(false);
-  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [models, setModels] = useState<ModelInfo[]>(() => modelCache.get(first) ?? []);
   const [modelQuery, setModelQuery] = useState('');
   const [status, setStatus] = useState<{ kind: 'success' | 'error' | 'busy'; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<SettingsSection>('connection');
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [authEnabled, setAuthEnabled] = useState<boolean | null>(null);
   useEffect(() => {
@@ -89,9 +103,9 @@ export function SettingsDialog() {
   const mayDiscard = () => !busy && (!dirty || window.confirm(t('unsavedProfileConfirm')));
   const close = () => { if (mayDiscard()) setOpen(false); };
   const loadDraft = (profile: ProviderProfile) => {
-    setHasKey(false); setKeyLoading(Boolean(settings.profiles.some(item => item.id === profile.id) && profile.id !== draft.id));
+    if (profile.id !== draft.id) { setHasKey(false); setKeyLoading(Boolean(settings.profiles.some(item => item.id === profile.id))); }
     setDraft({ ...profile }); setHeadersText(JSON.stringify(profile.customHeaders, null, 2));
-    setApiKey(''); setReplaceKey(false); setRemoveKey(false); setModels([]); setStatus(null);
+    setApiKey(''); setReplaceKey(false); setRemoveKey(false); setModels(modelCache.get(profile) ?? []); setModelQuery(''); setStatus(null);
   };
   const select = (profile: ProviderProfile) => { if (profile.id !== draft.id && mayDiscard()) loadDraft(profile); };
   const presetLabel = (id: string) => t(({ openai: 'presetOpenAI', openrouter: 'presetOpenRouter', anthropic: 'presetAnthropic', gemini: 'presetGemini', ollama: 'presetOllama', custom: 'presetCustom' } as Record<string, string>)[id] ?? 'presetCustom');
@@ -212,6 +226,8 @@ export function SettingsDialog() {
       const current = useAppStore.getState().settings;
       const next = decrypted ? await importDecryptedSettings(raw, current, secretStore) : importSettings(raw, current);
       useAppStore.getState().setSettings(next);
+      const active = next.profiles.find(item => item.id === next.activeProfileId) ?? next.profiles[0];
+      if (active) loadDraft(active);
       await i18n.changeLanguage(next.language);
       setStatus({ kind: 'success', message: t('settingsBackupSuccess') });
     } catch (error) { setStatus({ kind: 'error', message: t(secretErrorKey(error, 'settingsBackupError')) }); }
@@ -231,7 +247,7 @@ export function SettingsDialog() {
     finally { setBusy(false); }
   };
   const decryptImport = async () => {
-    if (!encryptedImport || !backupPassphrase) return;
+    if (!encryptedImport || !backupPassphrase || !mayDiscard()) return;
     setBusy(true);
     try {
       const plain = await decryptBackup(encryptedImport, backupPassphrase);
@@ -248,11 +264,49 @@ export function SettingsDialog() {
     if (!saved || !mayDiscard()) return;
     loadDraft({ ...saved, id: crypto.randomUUID(), name: t('profileCopyName', { name: saved.name }), secretRef: undefined, customHeaders: { ...saved.customHeaders } });
   };
+  const selectedSection = sections.find(item => item.id === tab)!;
+  const SectionIcon = selectedSection.icon;
+  const androidTools = capabilities.isAndroid && capabilities.isTauri;
+  const providerSection = tab === 'connection' || tab === 'advanced';
+  const changeSection = (next: SettingsSection) => {
+    if (!busy) { setTab(next); contentRef.current?.scrollTo({ top: 0 }); }
+  };
+  const handleDialogKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+    if (event.key !== 'Tab' || memoryOpen) return;
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, a[href], [tabindex="0"]')).filter(element => element.getClientRects().length > 0);
+    const first = controls[0], last = controls[controls.length - 1];
+    if (!first || !last) return;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === event.currentTarget)) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (active === last || active === event.currentTarget)) { event.preventDefault(); first.focus(); }
+  };
   return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
-    <section ref={dialogRef} tabIndex={-1} className="settings-modal" role="dialog" aria-modal="true" aria-label={t('settings')} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
-      <header className="modal-header"><div><h2>{t('settings')}</h2><p>{t('networkHint')}</p></div><button className="icon-button" onClick={close} disabled={busy} aria-label={t('close')}><X size={19} /></button></header>
-      <div className="settings-grid">
-        <div className="settings-content">
+    <section ref={dialogRef} tabIndex={-1} className="settings-modal settings-center" role="dialog" aria-modal="true" aria-label={t('settings')} onKeyDown={handleDialogKey}>
+      <header className="modal-header"><div><h2>{t('settings')}</h2><p>{t('networkHint')}</p></div><button className="icon-button" onClick={close} disabled={busy} aria-label={t('close')}><X size={20} /></button></header>
+      <div className="settings-layout">
+        <nav className="settings-category-nav" aria-label={t('settings')}>
+          {sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-testid={`tab-${id}`} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => changeSection(id)}><Icon size={19} aria-hidden="true" /><span>{t(label)}</span></button>)}
+        </nav>
+        <div className="settings-main">
+          <div className="settings-page-heading"><SectionIcon size={23} aria-hidden="true" /><h3>{t(selectedSection.label)}</h3></div>
+          <div ref={contentRef} className="settings-page-scroll">
+            {providerSection && <div className="settings-card provider-card">
+              <details className="provider-management">
+                <summary><span>{t('profiles')}</span><bdi>{draft.name}</bdi></summary>
+                <div className="provider-management-body">
+                {settings.profiles.map((profile, index) => <div className="profile-row" key={profile.id}>
+                  <button disabled={busy} className={`profile-nav-item ${draft.id === profile.id ? 'selected' : ''}`} onClick={() => select(profile)}><span className="profile-nav-copy"><strong>{profile.name}</strong><small dir="ltr">{profile.model}</small>{settings.defaultProfileId === profile.id && <small>{t('defaultProfile')}</small>}</span></button>
+                  <button className="icon-button" aria-label={t('moveProfileUp', { name: profile.name })} disabled={busy || index === 0} onClick={() => moveProfile(profile.id, -1)}><ChevronUp size={17} /></button>
+                  <button className="icon-button" aria-label={t('moveProfileDown', { name: profile.name })} disabled={busy || index === settings.profiles.length - 1} onClick={() => moveProfile(profile.id, 1)}><ChevronDown size={17} /></button>
+                </div>)}
+                <button className="add-profile-button" disabled={busy} onClick={() => { if (mayDiscard()) loadDraft({ ...createProfile('custom'), name: t('presetCustom') }); }}><Plus size={16} />{t('addProvider')}</button>
+                  <div className="profile-actions">
+                {saved && <><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></>}
+                {saved && settings.profiles.length > 1 && <button className="danger-ghost" disabled={busy} onClick={() => void remove()}><Trash2 size={15} />{t('deleteProfile')}</button>}
+                  </div>
+                </div>
+              </details>
           <div className="settings-section-heading"><div><h3>{saved ? t('editProvider') : t('newProvider')}</h3><p>{dirty ? t('unsavedChanges') : t('profileSaved')}</p></div></div>
           <fieldset className="profile-fieldset" disabled={busy}>
             <div className="form-grid">
@@ -271,10 +325,8 @@ export function SettingsDialog() {
             </div>
           </fieldset>
 
-          <details className="settings-advanced">
-            <summary>{t('advanced')}</summary>
-            <fieldset className="profile-fieldset" disabled={busy}>
-              <div className="form-grid">
+              <div className="settings-advanced" hidden={tab !== 'advanced'}>
+                <fieldset className="profile-fieldset" disabled={busy}><div className="form-grid">
                 <label className="form-field"><span>{t('profileName')}</span><input value={draft.name} onChange={event => updateDraft('name', event.target.value)} /></label>
                 <label className="form-field"><span>{t('providerType')}</span><select value={draft.kind} onChange={event => { updateDraft('kind', event.target.value as ProviderProfile['kind']); updateDraft('reasoningEffort', undefined); }}><option value="openai-compatible">{t('providerOpenAI')}</option><option value="anthropic">{t('providerAnthropic')}</option><option value="gemini">{t('providerGemini')}</option><option value="ollama">{t('providerOllama')}</option></select></label>
                 <label className="form-field full"><span>{t('baseUrl')}</span><input dir="ltr" value={draft.baseUrl} onChange={event => updateDraft('baseUrl', event.target.value)} /></label>
@@ -283,7 +335,30 @@ export function SettingsDialog() {
                 <label className="form-field"><span>{t('timeout')}</span><input dir="ltr" type="number" min="1" max="600" value={draft.timeoutMs / 1000} onChange={event => updateDraft('timeoutMs', Number(event.target.value) * 1000)} /></label>
                 <label className="form-field"><span>{t('reasoning')}</span><select disabled={draft.kind === 'anthropic' || draft.kind === 'gemini'} value={draft.reasoningEffort ?? ''} onChange={event => updateDraft('reasoningEffort', (event.target.value || undefined) as ProviderProfile['reasoningEffort'])}><option value="">{t('providerDefault')}</option><option value="low">{t('low')}</option><option value="medium">{t('medium')}</option><option value="high">{t('high')}</option></select></label>
                 <label className="form-field full"><span>{t('customHeaders')}</span><textarea dir="ltr" rows={3} value={headersText} onChange={event => setHeadersText(event.target.value)} spellCheck={false} /></label>
-                <div className="form-field full"><strong>{t('conversationEfficiency')}</strong></div>
+                </div></fieldset>
+              </div>
+              {tab === 'connection' && <button className="secondary-button" type="button" disabled={busy} onClick={() => changeSection('advanced')}><SlidersHorizontal size={16} />{t('advanced')}</button>}
+          {capabilities.isAndroid && <p className="warning-note">{t('androidKeyStorageWarning')}</p>}
+          {draft.baseUrl.startsWith('http://') && <p className="warning-note">{t('insecureHttpWarning')}</p>}
+            </div>}
+            {tab === 'coding' && <div className="settings-tools">
+              {safWorkspace.supported && <SafWorkspacePanel />}
+              {safWorkspace.desktopSupported && <DesktopWorkspacePanel />}
+              {capabilities.supportsNativeSecretStorage && <RemoteWorkspacePanel />}
+              {!capabilities.supportsNativeSecretStorage && <p className="settings-card muted">{t('settingsNativeUnavailable')}</p>}
+            </div>}
+            {tab === 'tools' && <div className="settings-tools">
+              {androidTools ? <DeviceToolsPanel key="device" /> : <p className="settings-card muted">{t('settingsNativeUnavailable')}</p>}
+              {androidSecretAuthentication.supported && <div className="settings-card">
+                <label className="check-setting"><input type="checkbox" checked={authEnabled === true} disabled={busy || authEnabled === null} onChange={event => void toggleAuthentication(event.target.checked)} />{t('secretAuthenticationToggle')}</label>
+              </div>}
+            </div>}
+            {tab === 'voice' && <>
+              <div className="settings-card"><h4>{t('voiceTitle')}</h4>
+                <p className="muted">{t(androidTools ? 'voiceEnableHint' : 'settingsNativeUnavailable')}</p>
+                {androidTools && <div className="profile-actions"><button className="secondary-button" onClick={() => changeSection('tools')}>{t('settingsDevice')}</button><button className="secondary-button" onClick={close}>{t('close')}</button></div>}
+              </div>
+              <div className="settings-card"><h4>{t('conversationEfficiency')}</h4><div className="form-grid">
                 <label className="check-setting form-field full"><input type="checkbox" checked={conversation.summaryEnabled} onChange={event => updateConversation({ summaryEnabled: event.target.checked })} />{t('autoSummarize')}</label>
                 <label className="form-field"><span>{t('summaryProfile')}</span><select value={conversation.summaryProfileId ?? ''} onChange={event => updateConversation({ summaryProfileId: event.target.value || undefined })}><option value="">{t('providerDefault')}</option>{settings.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label>
                 <label className="form-field"><span>{t('summaryModel')}</span><input dir="ltr" value={conversation.summaryModel ?? ''} onChange={event => updateConversation({ summaryModel: event.target.value || undefined })} /></label>
@@ -293,30 +368,11 @@ export function SettingsDialog() {
                 <label className="form-field"><span>{t('sessionCostBudget')}</span><input dir="ltr" type="number" min="0" step="0.01" value={conversation.sessionCostBudget ?? ''} onChange={event => updateConversation({ sessionCostBudget: event.target.value === '' ? undefined : Math.max(0, Number(event.target.value)) })} /></label>
                 <label className="form-field"><span>{t('budgetWarningAt')}</span><input dir="ltr" type="number" min="50" max="100" value={conversation.warningPercent} onChange={event => updateConversation({ warningPercent: Math.min(100, Math.max(50, Number(event.target.value) || 80)) })} /></label>
                 <label className="check-setting form-field full"><input type="checkbox" checked={conversation.hardStop} onChange={event => updateConversation({ hardStop: event.target.checked })} />{t('budgetHardStop')}</label>
-              </div>
-            </fieldset>
-          </details>
-
-          <details className="settings-more">
-            <summary>{t('more')}</summary>
-            <div className="settings-more-content">
-              <aside className="settings-nav">
-                <div className="settings-nav-label">{t('profiles')}</div>
-                {settings.profiles.map((profile, index) => <div className="profile-row" key={profile.id}>
-                  <button disabled={busy} className={`profile-nav-item ${draft.id === profile.id ? 'selected' : ''}`} onClick={() => select(profile)}><span className="profile-nav-copy"><strong>{profile.name}</strong><small dir="ltr">{profile.model}</small>{settings.defaultProfileId === profile.id && <small>{t('defaultProfile')}</small>}</span></button>
-                  <button className="icon-button" aria-label={t('moveProfileUp', { name: profile.name })} disabled={busy || index === 0} onClick={() => moveProfile(profile.id, -1)}><ChevronUp size={17} /></button>
-                  <button className="icon-button" aria-label={t('moveProfileDown', { name: profile.name })} disabled={busy || index === settings.profiles.length - 1} onClick={() => moveProfile(profile.id, 1)}><ChevronDown size={17} /></button>
-                </div>)}
-                <button className="add-profile-button" disabled={busy} onClick={() => { if (mayDiscard()) loadDraft({ ...createProfile('custom'), name: t('presetCustom') }); }}><Plus size={16} />{t('addProvider')}</button>
-                <div className="settings-nav-label settings-nav-spaced">{t('appearance')}</div>
-                <label className="setting-label">{t('theme')}</label><select aria-label={t('theme')} value={settings.theme} onChange={event => patchSettings({ theme: event.target.value as 'system' | 'light' | 'dark' })}><option value="system">{t('themeSystem')}</option><option value="light">{t('themeLight')}</option><option value="dark">{t('themeDark')}</option></select>
-                <label className="setting-label">{t('language')}</label><select aria-label={t('language')} value={settings.language} onChange={event => { const language = event.target.value; if (isSupportedLanguage(language)) { patchSettings({ language }); void i18n.changeLanguage(language); } }}>{SUPPORTED_LANGUAGES.map(code => <option key={code} value={code}>{LANGUAGE_NAMES[code]}{code !== 'en' && code !== 'fa' ? ' *' : ''}</option>)}</select><small>{t('languagePreview')}</small>
-                <label className="check-setting"><input type="checkbox" checked={settings.replyInUiLanguage} onChange={event => patchSettings({ replyInUiLanguage: event.target.checked })} />{t('replyLanguage')}</label>
-                {settings.language === 'fa' && <label className="check-setting"><input type="checkbox" checked={settings.usePersianDigits} onChange={event => patchSettings({ usePersianDigits: event.target.checked })} />{t('persianDigits')}</label>}
-              </aside>
-              <div className="settings-more-actions">
-                {saved && <><button className="secondary-button" disabled={busy} onClick={duplicate}><Copy size={15} />{t('duplicateProfile')}</button><button className="secondary-button" disabled={busy || settings.defaultProfileId === saved.id} onClick={() => setDefault(saved.id)}>{t('setDefaultProfile')}</button></>}
-                {androidSecretAuthentication.supported && <label className="check-setting"><input type="checkbox" checked={authEnabled === true} disabled={busy || authEnabled === null} onChange={event => void toggleAuthentication(event.target.checked)} />{t('secretAuthenticationToggle')}</label>}
+              </div></div>
+            </>}
+            {tab === 'files' && <>
+              {androidTools && <DeviceToolsPanel key="files" section="files" />}
+              <div className="settings-card settings-backup"><h4>{t('settingsBackupTitle')}</h4>
                 <button className="secondary-button" type="button" disabled={busy} onClick={() => void exportBackup()}>{t('settingsBackupExport')}</button>
                 <button className="secondary-button" type="button" disabled={busy} onClick={() => backupInput.current?.click()}>{t('settingsBackupImport')}</button>
                 <label className="setting-label" htmlFor="backup-passphrase">{t('backupPassphrase')}</label>
@@ -325,23 +381,27 @@ export function SettingsDialog() {
                 <label className="check-setting"><input type="checkbox" checked={backupIncludeKeys} disabled={busy || !backupPassphrase} onChange={event => setBackupIncludeKeys(event.target.checked)} />{t('backupIncludeKeys')}</label>
                 {encryptedImport && <button className="secondary-button" type="button" disabled={busy || !backupPassphrase} onClick={() => void decryptImport()}>{t('backupDecryptImport')}</button>}
                 <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importBackup(file); }} />
-                <button className="secondary-button" type="button" onClick={() => setMemoryOpen(true)}>{t('memoryTitle')}</button>
-                <button className="secondary-button" type="button" onClick={() => { modelCache.clear(); setModels([]); void Promise.all([import('../chat/MarkdownBody').then(module => module.clearMarkdownCache()), safWorkspace.supported ? safWorkspace.clearCache() : Promise.resolve()]).then(() => setStatus({ kind: 'success', message: t('cacheCleared') })).catch(() => setStatus({ kind: 'error', message: t('safUnavailable') })); }}>{t('clearCache')}</button>
-                {saved && settings.profiles.length > 1 && <button className="danger-ghost" disabled={busy} onClick={() => void remove()}><Trash2 size={15} />{t('deleteProfile')}</button>}
-                {busy && operation.current && <button className="secondary-button" onClick={() => operation.current?.abort()}>{t('stop')}</button>}
               </div>
-            </div>
-          </details>
-
-          {capabilities.isAndroid && capabilities.isTauri && <><SafWorkspacePanel /><DeviceToolsPanel /></>}
-
-          {safWorkspace.desktopSupported && <DesktopWorkspacePanel />}
-          {capabilities.supportsNativeSecretStorage && <RemoteWorkspacePanel />}
-
-          {status && <div role="status" className={`settings-status status-${status.kind}`}>{status.kind === 'busy' ? <RefreshCw size={15} /> : status.kind === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}<span>{status.message}</span></div>}
-          {capabilities.isAndroid && <p className="warning-note">{t('androidKeyStorageWarning')}</p>}
-          {draft.baseUrl.startsWith('http://') && <p className="warning-note">{t('insecureHttpWarning')}</p>}
-          <div className="settings-actions"><button className="primary-button" disabled={busy || keyLoading} onClick={() => void save()}>{t('saveProvider')}</button></div>
+            </>}
+            {tab === 'memory' && <div className="settings-card"><h4>{t('memoryTitle')}</h4><button className="secondary-button" type="button" onClick={() => setMemoryOpen(true)}><Brain size={17} />{t('memoryTitle')}</button></div>}
+            {tab === 'more' && <div className="settings-card settings-appearance">
+                <label className="setting-label">{t('theme')}</label><select aria-label={t('theme')} value={settings.theme} onChange={event => patchSettings({ theme: event.target.value as 'system' | 'light' | 'dark' })}><option value="system">{t('themeSystem')}</option><option value="light">{t('themeLight')}</option><option value="dark">{t('themeDark')}</option></select>
+                <label className="setting-label">{t('language')}</label><select aria-label={t('language')} value={settings.language} onChange={event => { const language = event.target.value; if (isSupportedLanguage(language)) { patchSettings({ language }); void i18n.changeLanguage(language); } }}>{SUPPORTED_LANGUAGES.map(code => <option key={code} value={code}>{LANGUAGE_NAMES[code]}{code !== 'en' && code !== 'fa' ? ' *' : ''}</option>)}</select><small>{t('languagePreview')}</small>
+                <label className="check-setting"><input type="checkbox" checked={settings.replyInUiLanguage} onChange={event => patchSettings({ replyInUiLanguage: event.target.checked })} />{t('replyLanguage')}</label>
+                {settings.language === 'fa' && <label className="check-setting"><input type="checkbox" checked={settings.usePersianDigits} onChange={event => patchSettings({ usePersianDigits: event.target.checked })} />{t('persianDigits')}</label>}
+            </div>}
+            {tab === 'advanced' && <div className="settings-card">
+                <button className="secondary-button" type="button" onClick={() => { modelCache.clear(); setModels([]); void Promise.all([import('../chat/MarkdownBody').then(module => module.clearMarkdownCache()), safWorkspace.supported ? safWorkspace.clearCache() : Promise.resolve()]).then(() => setStatus({ kind: 'success', message: t('cacheCleared') })).catch(() => setStatus({ kind: 'error', message: t('safUnavailable') })); }}>{t('clearCache')}</button>
+            </div>}
+          </div>
+          <footer className="settings-footer">
+            {status && <div role="status" className={`settings-status status-${status.kind}`}>{status.kind === 'busy' ? <RefreshCw className="spin" size={15} /> : status.kind === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}<span>{status.message}</span></div>}
+            {(providerSection || dirty || busy) && <div className="settings-actions">
+              {dirty && <span className="muted">{t('unsavedChanges')}</span>}
+              {busy && operation.current && <button className="secondary-button" onClick={() => operation.current?.abort()}>{t('stop')}</button>}
+              {(providerSection || dirty) && <button className="primary-button" disabled={busy || keyLoading} onClick={() => void save()}>{t('saveProvider')}</button>}
+            </div>}
+          </footer>
         </div>
       </div>
     </section>

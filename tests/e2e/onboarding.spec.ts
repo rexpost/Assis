@@ -53,7 +53,7 @@ test('user can switch interface language to Persian', async ({ page }) => {
   await prepareFirstRun(page, 'en');
   await page.getByTestId('onboarding-demo').click();
   await page.locator('.chat-topbar').getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.locator('details.settings-more > summary').click();
+  await page.getByTestId('tab-more').click();
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('combobox', { name: 'Language', exact: true }).selectOption('fa');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { name: 'تنظیمات' })).toBeVisible();
@@ -67,9 +67,9 @@ test('settings opens in the simple view and keeps technical controls under Advan
   await expect(dialog.getByRole('combobox', { name: 'Choose a provider preset' })).toBeVisible();
   await expect(dialog.getByLabel('API key', { exact: true })).toBeVisible();
   await expect(dialog.getByLabel('Model name')).toBeVisible();
-  await expect(dialog.locator('details.settings-advanced')).not.toHaveAttribute('open', '');
+  await expect(dialog.locator('.settings-advanced')).toBeHidden();
   await expect(dialog.getByLabel('Maximum output tokens', { exact: true })).not.toBeVisible();
-  await dialog.locator('details.settings-advanced > summary').click();
+  await dialog.getByTestId('tab-advanced').click();
   await expect(dialog.getByLabel('Maximum output tokens')).toBeVisible();
 });
 
@@ -84,9 +84,27 @@ test('memory stays disabled when an OS key store is unavailable', async ({ page 
   await prepareFirstRun(page, 'en');
   await page.getByTestId('onboarding-demo').click();
   await page.locator('.chat-topbar').getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.locator('details.settings-more > summary').click();
+  await page.getByTestId('tab-memory').click();
   await page.getByRole('button', { name: 'Memory', exact: true }).click();
   const memory = page.getByRole('dialog', { name: 'Memory' });
   await expect(memory.getByText('Encrypted memory needs an operating-system key store.')).toBeVisible();
   await expect(memory.getByRole('checkbox', { name: 'Enable memory' })).toBeDisabled();
+});
+
+test('settings categories preserve provider draft and hide unrelated controls', async ({ page }) => {
+  await prepareFirstRun(page, 'en');
+  await page.getByTestId('onboarding-demo').click();
+  await page.locator('.topbar-settings').click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog.locator('.settings-category-nav button')).toHaveCount(8);
+  await dialog.getByLabel('Model name', { exact: true }).fill('draft-model');
+  await dialog.getByTestId('tab-files').click();
+  await expect(dialog.getByRole('button', { name: 'Export profiles and settings' })).toBeVisible();
+  await expect(dialog.getByLabel('Model name', { exact: true })).toHaveCount(0);
+  await dialog.getByTestId('tab-more').click();
+  await dialog.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await dialog.getByTestId('tab-connection').click();
+  await expect(dialog.getByLabel('Model name', { exact: true })).toHaveValue('draft-model');
+  await expect(dialog.getByRole('button', { name: 'Save provider', exact: true })).toBeVisible();
 });

@@ -1,6 +1,17 @@
 name: CI
 
 on:
+  workflow_call:
+    inputs:
+      visual_audit:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      visual_audit:
+        description: 'Also capture the full optional visual matrix'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**/*.md']
@@ -33,20 +44,27 @@ jobs:
         run: npm ci --fetch-retries=4 --fetch-retry-mintimeout=15000 --fetch-retry-maxtimeout=120000
       - name: Lint, typecheck, unit, i18n and Vite build
         run: npm run check
-      - name: Security policy and coordinator tests
-        run: node --test tests/security/*.test.mjs
-      - name: Isolated TypeScript crypto and locale tests
-        run: node --experimental-strip-types --test tests/isolated/*.test.mjs
-      - name: Android project preparation tests
-        run: node --test tests/build/*.test.mjs
+      - name: Security, build regressions and isolated policy tests
+        run: npm run test:host
       - name: JVM Android policy tests (no emulator)
         run: bash scripts/test-android-policies.sh
       - name: Install Chromium
         run: node scripts/retry-download.mjs npx playwright install --with-deps chromium
-      - name: E2E (one complete run)
+      - name: E2E functional regression tests
         run: npm run test:e2e
+      - name: Optional visual audit
+        if: github.event_name == 'workflow_dispatch' && inputs.visual_audit == true
+        run: npm run test:visual
+      - name: Upload visual audit
+        if: github.event_name == 'workflow_dispatch' && inputs.visual_audit == true && !cancelled()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: visual-audit
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 2
       - name: Failure diagnostics
-        if: failure()
+        if: failure() && !(github.event_name == 'workflow_dispatch' && inputs.visual_audit == true)
         uses: actions/upload-artifact@v7.0.2
         with:
           name: e2e-failure
@@ -54,25 +72,3 @@ jobs:
           if-no-files-found: ignore
           retention-days: 2
 
-  retire-obsolete-android-fix:
-    name: Retire obsolete Android fix branch
-    if: github.repository == 'rexpost/Assis' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'eade6ab8b298da5d009f6f191c3f8aa64781fd76'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: true
-          fetch-depth: 1
-      - name: Delete only the unchanged obsolete branch
-        shell: bash
-        run: |
-          set -euo pipefail
-          ref=refs/heads/fix/android-release-build-size
-          expected=bf9ad4ce833d5626bcde665fbb9b4334384bd816
-          actual=$(git ls-remote --heads origin "$ref" | cut -f1)
-          if [[ -z "$actual" ]]; then exit 0; fi
-          [[ "$actual" == "$expected" ]] || { echo 'Branch moved; refusing deletion.' >&2; exit 1; }
-          git push --force-with-lease="$ref:$expected" origin ":$ref"

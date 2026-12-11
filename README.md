@@ -73,7 +73,7 @@ npm run check
 npm run build:desktop
 ```
 
-`npm run build` builds the frontend. `npm run build:desktop` invokes the Tauri bundler for the current host platform. Cross-platform release packaging is performed by CI on each target operating system.
+`npm run build` builds the frontend. `npm run build:desktop` invokes the Tauri bundler for the current host platform. Cross-platform Windows and Android packaging is performed by the manually dispatched Release workflow. Build-only verification is the default; see [Releasing](./docs/RELEASING.md).
 
 ## Configure a provider
 
@@ -149,13 +149,18 @@ Read the full [security model](./docs/SECURITY.md), [Phase 1 verification](./doc
 
 ## Quality checks
 
+See [Phase 3 verification](./docs/PHASE3-REPORT.md) for the latest results and remaining native/device checks. The host suite includes security, encrypted backup, Android preparation, release transaction, locale and voice tests.
+
 ```bash
 npm run i18n:check
-npm run test:security
+npm run test:host
 npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run test:e2e
+# Optional full screenshot matrix:
+npm run test:visual
 ```
 
 CI runs the locale check, TypeScript checks, unit tests and frontend build. Native Tauri builds require the platform toolchains and are run on matching OS runners.

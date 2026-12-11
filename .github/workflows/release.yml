@@ -1,18 +1,6 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/desktop/src-tauri/**'
-      - 'apps/desktop/src/features/workspace/**'
-      - 'apps/desktop/src/features/device/**'
-      - 'packages/permissions/**'
-      - 'scripts/configure-android-project.mjs'
-      - 'package-lock.json'
-      - '.github/workflows/release.yml'
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       version:
@@ -23,7 +11,7 @@ on:
         description: 'Build and validate installers without creating a tag or Release'
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -52,8 +40,6 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
       - name: Validate version, source and unused release tag
         id: version
         shell: bash
@@ -63,46 +49,30 @@ jobs:
           VERIFY_ONLY: ${{ inputs.verify_only }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo 'Manual release must use main.' >&2; exit 1; }
-            version="$REQUESTED"
-          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            version=$(node -p "require('./package.json').version")
-          else
-            version="${GITHUB_REF_NAME#v}"
-            git merge-base --is-ancestor HEAD origin/main
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]] || [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$VERIFY_ONLY" == true ]]; then
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo 'Manual release must use main.' >&2; exit 1; }
+          version="$REQUESTED"
+          if [[ "$VERIFY_ONLY" == true ]]; then
             version_json=$(node scripts/version.mjs check "$version")
             printf 'version=%s\ntag=v%s\ncode=%s\nprevious=\n' \
               "$(jq -r '.version' <<< "$version_json")" "$version" "$(jq -r '.code' <<< "$version_json")" >> "$GITHUB_OUTPUT"
           else
             node scripts/version.mjs release "$version"
             tag="v$version"
-            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && git show-ref --verify --quiet "refs/tags/$tag"; then
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
               echo 'Tag already exists; refusing overwrite.' >&2; exit 1
             fi
             gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -se --arg tag "$tag" 'all(.[][]; .tag_name != $tag)' >/dev/null
           fi
-      - name: Install dependencies
-        run: npm ci --fetch-retries=4 --fetch-retry-mintimeout=15000 --fetch-retry-maxtimeout=120000
-      - name: Lint, typecheck, unit and i18n
-        run: npm run i18n:check && npm run lint && npm run typecheck && npm test
-      - name: Security and build-preparation tests
-        run: node --test tests/security/*.test.mjs tests/build/*.test.mjs
-      - name: Isolated TypeScript crypto and locale tests
-        run: node --experimental-strip-types --test tests/isolated/*.test.mjs
-      - name: JVM Android policy tests (no emulator)
-        run: bash scripts/test-android-policies.sh
-      - name: Install Chromium
-        run: node scripts/retry-download.mjs npx playwright install --with-deps chromium
-      - name: E2E (one complete run)
-        run: npm run test:e2e
+
+  quality:
+    needs: preflight
+    uses: ./.github/workflows/ci.yml
 
   windows:
     name: Windows installer
-    needs: preflight
+    needs: [preflight, quality]
     runs-on: windows-latest
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -126,6 +96,8 @@ jobs:
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri -> target
 
       - name: Install dependencies
         run: npm ci --fetch-retries=4 --fetch-retry-mintimeout=15000 --fetch-retry-maxtimeout=120000
@@ -161,8 +133,9 @@ jobs:
 
   android:
     name: Android APK and AAB
-    needs: preflight
-    runs-on: ubuntu-latest
+    needs: [preflight, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -207,6 +180,7 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2.9.3
         with:
+          workspaces: apps/desktop/src-tauri -> target
           shared-key: android-release
 
       - name: Set NDK_HOME
@@ -345,8 +319,8 @@ jobs:
   verify-artifacts:
     name: Verify native installers (no publication)
     needs: [preflight, windows, android]
-    if: (github.event_name == 'workflow_dispatch' && inputs.verify_only == true) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    if: inputs.verify_only == true
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -377,10 +351,10 @@ jobs:
           retention-days: 2
 
   publish:
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.verify_only != true)
+    if: inputs.verify_only == false
     name: Checksums and GitHub Release
     needs: [preflight, windows, android]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -414,36 +388,6 @@ jobs:
           VERSION: ${{ needs.preflight.outputs.version }}
           PREVIOUS_TAG: ${{ needs.preflight.outputs.previous }}
           SOURCE_SHA: ${{ github.sha }}
-          PUSHED_OBJECT: ${{ github.event.after }}
           VERIFY_ONLY: ${{ inputs.verify_only }}
         run: bash scripts/publish-release.sh
 
-  rollback-tag:
-    name: Remove unpublished failed tag
-    needs: [preflight, windows, android, publish]
-    if: ${{ always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.publish.result != 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - name: Remove only the unchanged unpublished triggering tag
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          SOURCE_SHA: ${{ github.sha }}
-          PUSHED_OBJECT: ${{ github.event.after }}
-        run: bash scripts/rollback-release-tag.sh
-
-  cleanup:
-    needs: publish
-    permissions:
-      actions: write
-    uses: ./.github/workflows/cleanup.yml
-    with:
-      release_run_id: ${{ format('{0}', github.run_id) }}

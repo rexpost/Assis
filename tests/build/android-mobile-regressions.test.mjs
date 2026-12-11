@@ -38,5 +38,6 @@ test('native HTTP dependency is present in the workspace manifest and lockfile',
 test('mobile settings use one scrollable column when the keyboard is open', async () => {
   const css = await read('apps/desktop/src/styles.css');
   assert.match(css, /height:\s*var\(--visual-viewport-height,\s*100dvh\)/);
-  assert.match(css, /\.settings-grid\s*\{[^}]*overflow-y:\s*auto/s);
+  assert.match(css, /\.settings-page-scroll\s*\{[^}]*overflow-y:\s*auto/s);
+  assert.match(css, /\.settings-center\s+\.form-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\)/s);
 });

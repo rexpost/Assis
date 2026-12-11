@@ -7,6 +7,7 @@ import { secretStore } from '../../services';
 import { DEVICE_INTENT_SYSTEM, parseDeviceIntent } from '../../../../../packages/permissions/src/device-intent.mjs';
 import { TermuxControls } from './TermuxControls';
 import { OrganizerPanel } from './OrganizerPanel';
+import { FileCommands } from './FileCommands';
 import { safDisplay } from '../workspace/safWorkspace';
 
 type Contact = { name: string; number: string };
@@ -16,7 +17,7 @@ type DirectReview = Contact & { ticket: string };
 const call = <T,>(action: string, payload: Record<string, unknown> = {}) => invoke<T>('device_tool', { action, payload });
 
 // Model proposals enter the existing foreground exact-action review, not IPC directly.
-export function DeviceToolsPanel() {
+export function DeviceToolsPanel({ section = 'device' }: { section?: 'device' | 'files' } = {}) {
   const { t } = useTranslation();
   const profile = useAppStore(state => {
     const session = state.sessions.find(item => item.id === state.activeSessionId);
@@ -157,12 +158,13 @@ export function DeviceToolsPanel() {
       if (epoch === generation.current) setError(String(reason).includes('devicePermissionDenied') ? 'devicePermissionDenied' : 'deviceUnavailable');
     } finally { lock.current = false; setBusy(false); }
   };
-  return <section className="saf-workspace-panel" aria-label={t('deviceTitle')}>
-    <strong>{t('deviceTitle')}</strong>
-    <p className="muted">{t('deviceLocalOnly')}</p>
+  return <section className="saf-workspace-panel" aria-label={t(section === 'files' ? 'settingsFiles' : 'deviceTitle')}>
+    <strong>{t(section === 'files' ? 'settingsFiles' : 'deviceTitle')}</strong>
+    {section === 'device' && <p className="muted">{t('deviceLocalOnly')}</p>}
     <label><input type="checkbox" checked={enabled} onChange={event => void toggle(event.target.checked)} />{t('deviceEnabled')}</label>
     {error && <p role="alert" className="warning-note">{t(error)}</p>}
-    {enabled && <>
+    {enabled && section === 'files' && <><OrganizerPanel /><FileCommands /></>}
+    {enabled && section === 'device' && <>
       <section className="saf-workspace-panel" aria-label={t('deviceAgentTitle')}>
         <strong>{t('deviceAgentTitle')}</strong>
         <p className="muted">{t('deviceAgentHint')}</p>
@@ -197,7 +199,6 @@ export function DeviceToolsPanel() {
       </section>}
       {busy && <p role="status">{t('safWorking')}</p>}
       <TermuxControls enabled={enabled && !busy && !pending} />
-      {!busy && !pending && <OrganizerPanel />}
     </>}
   </section>;
 }

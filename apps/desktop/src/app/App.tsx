@@ -78,8 +78,13 @@ export function App() {
       };
       try {
         const store = useAppStore.getState();
-        store.upsertProfile(validateProfile(profile));
-        store.setActiveProfile(profile.id);
+        const validated = validateProfile(profile);
+        // Refresh the environment profile without forcing an existing chat to switch providers.
+        if (existingEnvironmentProfile) store.upsertProfile(validated);
+        else if (store.onboardingOpen && store.sessions.every(session => session.messages.length === 0)) {
+          store.upsertProfile(validated);
+          store.setActiveProfile(validated.id);
+        } else store.patchSettings({ profiles: [...store.settings.profiles, validated] });
       } catch { /* Invalid native config is ignored; settings remain editable in the UI. */ }
     });
   }, [t]);

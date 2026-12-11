@@ -58,7 +58,7 @@ export function Sidebar() {
   return (
     <aside className={`sidebar ${sidebarOpen ? 'mobile-open' : ''}`}>
       <div className="brand-row"><div className="brand-mark"><Bot size={21} /></div><div><strong>{t('appName')}</strong><span>{t('tagline')}</span></div></div>
-      <button className="new-chat-button" onClick={() => { createNewSession(); setSidebarOpen(false); }}><MessageSquarePlus size={17} />{t('newChat')}<span>⌘ K</span></button>
+      <button className="new-chat-button" onClick={() => { createNewSession(); setSidebarOpen(false); }}><MessageSquarePlus size={17} />{t('newChat')}</button>
       <div className="sidebar-search"><Search size={15} /><input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t('searchSessions')} aria-label={t('searchSessions')} />{searchQuery && <button onClick={() => setSearchQuery('')} aria-label={t('clearSearch')}><X size={14} /></button>}</div>
       <div className="session-list-heading">{t('session')}</div>
       <div className="session-list">

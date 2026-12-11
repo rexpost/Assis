@@ -19,16 +19,16 @@ git push origin main
 gh run list --workflow ci.yml --branch main --limit 3
 ```
 
-Once CI is green, choose **one** trigger (not both):
+Once CI is green, manually run a build-only verification first. Publication is a separate explicit choice:
 
 ```bash
-git tag v0.1.1
-git push origin refs/tags/v0.1.1
-# OR: manual dispatch, no tag beforehand:
-# gh workflow run release.yml --ref main -f version=0.1.1
+# No new tag before dispatch. Build-only is the default.
+gh workflow run release.yml --ref main -f version=0.1.1 -f verify_only=true
+# Only after native/device acceptance and review:
+gh workflow run release.yml --ref main -f version=0.1.1 -f verify_only=false
 ```
 
-Manual dispatch requires the version already committed to main and creates its tag only after both native builds pass. A tag-push run uses the tag created by the operator; on failure the rollback job attempts to remove that exact unchanged, unpublished tag. The publish script refuses to overwrite an existing release or tag in manual mode. Published release assets are never deleted by cleanup. If a job is cancelled, GitHub is unreachable or tag protection blocks deletion, automatic rollback may not finish; check `gh release list` and `git ls-remote --tags origin` before retrying. Do not delete an existing published release or reuse its version.
+Release is now `workflow_dispatch` only. Main pushes and tag pushes no longer launch native builds. Manual dispatch requires the version already committed to main and creates its tag only after both native builds pass. The publish script refuses to overwrite an existing release or tag. No scheduled or post-release run deletion is performed; Actions artifacts expire according to their two-day retention. If a job is cancelled, GitHub is unreachable or tag protection blocks deletion, automatic rollback may not finish; check `gh release list` and `git ls-remote --tags origin` before retrying. Do not delete an existing published release or reuse its version.
 
 ## Android signing (optional)
 
@@ -55,9 +55,9 @@ Debug APKs use the runner's debug key; different runs may not support in-place u
 
 ## Build and verification
 
-A preflight checks the source, monotonic version, unused release tag, frontend quality, security tests and one full E2E run. Windows and Android build separately, only in release. Windows requires NSIS `.exe` and MSI `.msi`; Android requires an APK, verifies its signature and version with build tools, and requires a signed AAB if all secrets are configured. The generated Android project is ignored by Git; the preparation script enforces app ID `com.forgeai.app`, minSdk 24, compileSdk/targetSdk 36, Build Tools 36.0.0 and NDK 30.0.16248370. No native filesystem/shell capability grants have been added.
+A preflight checks the source, monotonic version, unused release tag, frontend quality, security tests and one functional E2E run (the optional visual matrix can be requested separately in CI). Windows and Android build separately, only in release. Windows requires NSIS `.exe` and MSI `.msi`; Android requires an APK, verifies its signature and version with build tools, and requires a signed AAB if all secrets are configured. The generated Android project is ignored by Git; the preparation script enforces app ID `com.forgeai.app`, minSdk 24, compileSdk/targetSdk 36, Build Tools 36.0.0 and NDK 30.0.16248370. No native filesystem/shell capability grants have been added.
 
-After both builds pass, the publish job generates and recomputes a canonical SHA256SUMS manifest covering every nonempty regular installer/package, rejecting duplicate or unexpected entries and unsafe filenames. It creates a new draft with commit-subject notes from the previous stable tag (or the full history for the first release), verifies exact uploaded asset count, names, byte sizes, uploaded state and server-reported SHA-256 digests (including SHA256SUMS.txt), rechecks the tag, and publishes it. A missing or mismatched server digest fails closed instead of publishing. The REST release asset schema documents the digest field: https://docs.github.com/en/rest/releases/assets. The failure handler removes its own unpublished draft and manual tag if possible; a separate rollback job handles pushed tags. The cleanup job deletes expired Actions artifacts and the successful release run's temporary build artifacts, keeping published release assets and the latest five runs per workflow.
+After both builds pass, the publish job generates and recomputes a canonical SHA256SUMS manifest covering every nonempty regular installer/package, rejecting duplicate or unexpected entries and unsafe filenames. It creates a new draft with commit-subject notes from the previous stable tag (or the full history for the first release), verifies exact uploaded asset count, names, byte sizes, uploaded state and server-reported SHA-256 digests (including SHA256SUMS.txt), rechecks the tag, and publishes it. A missing or mismatched server digest fails closed instead of publishing. The REST release asset schema documents the digest field: https://docs.github.com/en/rest/releases/assets. The failure handler removes its own unpublished draft and manual tag if possible; the historical pushed-tag rollback utility is retained but no longer automatically invoked. No cleanup workflow deletes runs or release assets; temporary Actions artifacts expire automatically.
 
 ```bash
 gh run list --workflow release.yml --limit 5
@@ -81,7 +81,7 @@ The offline regression suite `node --test tests/build/release-transaction.test.m
 
 ## Build-only verification before publication
 
-Once the candidate is present on the real `main`, run the existing Release workflow in its optional, non-publishing mode. It uses the same Windows and Android build jobs, signature/version checks, full preflight and native Android SDK/lint gate as a real release. It does not create, change or remove tags or releases. It accepts the current synchronized version even if that version was previously published. The combined `verified-native-installers` Actions artifact contains the installers and `SHA256SUMS.txt` for two days; no release cleanup runs in this mode.
+Once the candidate is present on the real `main`, run the existing Release workflow in its default, non-publishing mode. It uses the same Windows and Android build jobs, signature/version checks, full preflight and native Android SDK/lint gate as a real release. It does not create, change or remove tags or releases. It accepts the current synchronized version even if that version was previously published. The combined `verified-native-installers` Actions artifact contains the installers and `SHA256SUMS.txt` for two days.
 
 ```bash
 version=$(node -p 'require("./package.json").version')
@@ -96,7 +96,7 @@ The native Android job additionally invokes the universal variant's Gradle lint 
 
 ### Importing the complete source ZIP if direct push is unavailable
 
-The supplied original ZIP had no Git history. Do not force-push its reconstructed `.git`. The included `scripts/import-candidate.sh` checks that the original real `main` commit is unchanged, that its tree exactly matches the source snapshot, and that both checkouts are clean. It replays the candidate's linear tree history onto that real commit, verifies the final tree, and fast-forwards local `main`. With `--push` it performs a normal non-force push; a changed remote main is refused. It never creates a new branch. Use a clean authenticated clone, not the extracted candidate as the destination.
+The current Phase 3 source ZIP has no `.git`, because the Phase 2 input contained none. Import the source changes using a clean clone of the real repository and review the diff before committing. Do not force-push. The following historical helper is only for a separately supplied candidate with reconstructed Git history; it is not directly usable with this source-only ZIP. The included `scripts/import-candidate.sh` checks that the original real `main` commit is unchanged, that its tree exactly matches the source snapshot, and that both checkouts are clean. It replays the candidate's linear tree history onto that real commit, verifies the final tree, and fast-forwards local `main`. With `--push` it performs a normal non-force push; a changed remote main is refused. It never creates a new branch. Use a clean authenticated clone, not the extracted candidate as the destination.
 
 ```bash
 # From the extracted candidate folder, using an existing clean real checkout:

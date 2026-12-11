@@ -3,11 +3,16 @@ package com.forgeai.app
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
+import android.content.ContentProviderOperation
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.SystemClock
+import android.os.Build
+import android.provider.ContactsContract
+import android.telecom.TelecomManager
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
@@ -48,12 +53,16 @@ class DeviceArgs {
     var source: String = ""
     var destination: String = ""
     var path: String = "."
+    var expectedHash: String = ""
     var undo: Boolean = false
     var sort: Boolean = false
+    var expectedName: String = ""
+    var expectedNumber: String = ""
+    var packageName: String = ""
 }
 
 /** Foreground manual controls only. Never callable from the model tool protocol. */
-@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux")])
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [Manifest.permission.ANSWER_PHONE_CALLS], alias = "endcall"), Permission(strings = [Manifest.permission.WRITE_CONTACTS], alias = "contactswrite"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux")])
 class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     private val enabled = AtomicBoolean(false)
     private val generation = AtomicLong(0)
@@ -67,6 +76,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     private var searchGeneration = 0L // main thread only
     private var voicePermissionId: Long? = null
     private var termuxPermissionPending = false
+    private var endCallPermissionPending = false
     // Main-thread state. Direct calling is never enabled persistently.
     private var directEnabled = false
     private var directGeneration = 0L
@@ -122,7 +132,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
                     revokeDirect()
                     try { log("direct_switch", "disabled") } catch (ignored: Exception) { /* Revocation takes priority. */ }
                 } else {
-                    check(enabled.get() && foreground() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending)
+                    check(enabled.get() && foreground() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                     log("direct_switch", "enabled")
                     directGeneration++
                     directReview.clear()
@@ -144,7 +154,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     fun prepareDirectCall(invoke: Invoke) {
         host.runOnUiThread {
             try {
-                check(enabled.get() && directEnabled && foreground() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending)
+                check(enabled.get() && directEnabled && foreground() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                 directReview.clear()
                 val epoch = ++directGeneration
                 val args = invoke.parseArgs(DeviceArgs::class.java)
@@ -186,7 +196,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
             // Consume even on failure. No automatic retries or call after OS permission grant.
             try {
                 val target = directReview.consume(invoke.parseArgs(DeviceArgs::class.java).ticket, directGeneration, SystemClock.elapsedRealtime())
-                check(target != null && enabled.get() && directEnabled && foreground() && phoneGranted() && !voice.busy && !busy.get() && directPermission == null && !termuxPermissionPending)
+                check(target != null && enabled.get() && directEnabled && foreground() && phoneGranted() && !voice.busy && !busy.get() && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                 log("direct_call", "approved")
                 // Check the actual grant again immediately before dispatch (also visible to Android lint).
                 if (ContextCompat.checkSelfPermission(host, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
@@ -252,7 +262,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     fun termuxRequestPermission(invoke: Invoke) {
         host.runOnUiThread {
             try {
-                check(enabled.get() && foreground() && termuxAvailable() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending)
+                check(enabled.get() && foreground() && termuxAvailable() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                 log("termux_permission", "approved")
                 if (termuxGranted()) invoke.resolve(termuxState())
                 else {
@@ -278,7 +288,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     fun termuxRun(invoke: Invoke) {
         host.runOnUiThread {
             try {
-                check(enabled.get() && foreground() && termuxAvailable() && termuxGranted() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending)
+                check(enabled.get() && foreground() && termuxAvailable() && termuxGranted() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                 val id = invoke.parseArgs(DeviceArgs::class.java).commandId
                 val command = TermuxPolicy.command(id)
                 log("termux_run", "approved_$id")
@@ -311,7 +321,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     }
     private fun organizerRun(invoke: Invoke, action: String, work: (Long, () -> Boolean) -> JSObject) {
         host.runOnUiThread {
-            if (!enabled.get() || !foreground() || voice.busy || directPermission != null || termuxPermissionPending || !busy.compareAndSet(false, true)) {
+            if (!enabled.get() || !foreground() || voice.busy || directPermission != null || termuxPermissionPending || endCallPermissionPending || !busy.compareAndSet(false, true)) {
                 failure(invoke, action, "deviceUnavailable"); return@runOnUiThread
             }
             val global = generation.get()
@@ -330,9 +340,208 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
         }
     }
     @Command
+    fun fileCreate(invoke: Invoke) {
+        val args = invoke.getArgs()
+        organizerRun(invoke, "file_create") { _, allowed -> check(allowed()); organizer.createFile(args.getString("name", "") ?: "", args.getString("text", "") ?: "", allowed); JSObject().put("ok", true) }
+    }
+    @Command
+    fun fileDelete(invoke: Invoke) {
+        val args = invoke.getArgs()
+        organizerRun(invoke, "file_delete") { _, allowed -> check(allowed()); organizer.deleteFile(args.getString("name", "") ?: "", args.getString("expectedHash", "") ?: "", allowed); JSObject().put("ok", true) }
+    }
+    @Command
+    fun fileRead(invoke: Invoke) = organizerRun(invoke, "file_read") { _, _ -> organizer.readFile(invoke.parseArgs(DeviceArgs::class.java).path) }
+    @Command
+    fun fileInfo(invoke: Invoke) = organizerRun(invoke, "file_info") { _, _ -> organizer.fileInfo(invoke.parseArgs(DeviceArgs::class.java).path) }
+    @Command
+    fun fileMkdir(invoke: Invoke) = organizerRun(invoke, "file_mkdir") { _, allowed ->
+        organizer.createDirectory(invoke.parseArgs(DeviceArgs::class.java).path, allowed); JSObject().put("ok", true)
+    }
+    @Command
+    fun fileSearch(invoke: Invoke) = organizerRun(invoke, "file_search") { _, allowed -> organizer.search(invoke.parseArgs(DeviceArgs::class.java).query, allowed) }
+    @Command
+    fun fileCopy(invoke: Invoke) = organizerRun(invoke, "file_copy") { _, allowed ->
+        val args = invoke.parseArgs(DeviceArgs::class.java)
+        organizer.copyFile(args.source, args.destination, allowed); JSObject().put("ok", true)
+    }
+    @Command
+    fun addContact(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                check(enabled.get() && foreground() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
+                val args = invoke.parseArgs(DeviceArgs::class.java)
+                val name = DevicePolicy.query(args.name)
+                val number = DevicePolicy.dialNumber(args.number)
+                log("contact_insert", "approved")
+                host.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+                    .putExtra(ContactsContract.Intents.Insert.NAME, name).putExtra(ContactsContract.Intents.Insert.PHONE, number))
+                invoke.resolve(JSObject())
+            } catch (ignored: Exception) { failure(invoke, "contact_insert", "deviceUnavailable") }
+        }
+    }
+    @Command
+    fun requestEndCallPermission(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && enabled.get() && foreground() && !busy.get() && !voice.busy && !endCallPermissionPending && directPermission == null && !termuxPermissionPending)
+                if (ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
+                    invoke.resolve(JSObject().put("granted", true))
+                } else {
+                    endCallPermissionPending = true
+                    try { requestPermissionForAlias("endcall", invoke, "onEndCallPermission") }
+                    catch (error: Exception) { endCallPermissionPending = false; throw error }
+                }
+            } catch (ignored: Exception) { failure(invoke, "end_call_permission", "deviceUnavailable") }
+        }
+    }
+    @PermissionCallback
+    private fun onEndCallPermission(invoke: Invoke) {
+        host.runOnUiThread {
+            endCallPermissionPending = false
+            invoke.resolve(JSObject().put("granted", ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED))
+        }
+    }
+    @Suppress("DEPRECATION") // Public API 28+, not available for emergency calls; no fallback.
+    @Command
+    fun endCall(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && enabled.get() && foreground() && !busy.get() && !voice.busy && !endCallPermissionPending && directPermission == null && !termuxPermissionPending)
+                if (ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+                    failure(invoke, "end_call", "devicePermissionDenied"); return@runOnUiThread
+                }
+                val telecom = host.getSystemService(TelecomManager::class.java) ?: error("telecom unavailable")
+                log("end_call", "approved")
+                val ended = telecom.endCall()
+                try { log("end_call", if (ended) "completed" else "not_ended") } catch (ignored: Exception) { /* Do not retry. */ }
+                invoke.resolve(JSObject().put("ended", ended))
+            } catch (ignored: Exception) { failure(invoke, "end_call", "deviceUnavailable") }
+        }
+    }
+    private fun writeContactsGranted(): Boolean = ContextCompat.checkSelfPermission(host, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    @Command
+    fun requestContactsWritePermission(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                check(enabled.get() && foreground() && !busy.get() && !voice.busy && !endCallPermissionPending && directPermission == null && !termuxPermissionPending)
+                if (writeContactsGranted()) invoke.resolve(JSObject().put("granted", true))
+                else {
+                    endCallPermissionPending = true // Shared "permission dialog open" guard for every other command.
+                    try { requestPermissionForAlias("contactswrite", invoke, "onContactsWritePermission") }
+                    catch (error: Exception) { endCallPermissionPending = false; throw error }
+                }
+            } catch (ignored: Exception) { failure(invoke, "contacts_write_permission", "deviceUnavailable") }
+        }
+    }
+    @PermissionCallback
+    private fun onContactsWritePermission(invoke: Invoke) {
+        host.runOnUiThread {
+            endCallPermissionPending = false
+            invoke.resolve(JSObject().put("granted", writeContactsGranted()))
+        }
+    }
+    private data class ContactRow(val contactId: Long, val rawId: Long, val dataId: Long, val name: String, val number: String)
+    /** Resolves exactly one contact with exactly one phone row whose name matches what the user reviewed. */
+    private fun resolveContact(query: String, expectedName: String, expectedNumber: String): ContactRow {
+        val rows = mutableListOf<ContactRow>()
+        val uri = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(DevicePolicy.query(query)))
+        val columns = arrayOf(Phone.CONTACT_ID, Phone.RAW_CONTACT_ID, Phone._ID, Phone.DISPLAY_NAME, Phone.NUMBER)
+        host.contentResolver.query(uri, columns, null, null, null)?.use {
+            while (rows.size < 50 && it.moveToNext()) rows.add(ContactRow(it.getLong(0), it.getLong(1), it.getLong(2), it.getString(3) ?: "", it.getString(4) ?: ""))
+        } ?: error("contacts unavailable")
+        val contacts = rows.map { it.contactId }.toSet()
+        check(contacts.size == 1 && rows.size == 1 && rows[0].name == expectedName)
+        check(try { DevicePolicy.dialNumber(rows[0].number) == DevicePolicy.dialNumber(expectedNumber) } catch (ignored: IllegalArgumentException) { false })
+        return rows[0]
+    }
+    /** Main-thread gate shared by the contact mutations; the work itself runs on the single worker. */
+    private fun contactMutation(invoke: Invoke, action: String, work: (DeviceArgs) -> JSObject) {
+        host.runOnUiThread {
+            if (!enabled.get() || !foreground() || voice.busy || directPermission != null || termuxPermissionPending || endCallPermissionPending || !busy.compareAndSet(false, true)) {
+                failure(invoke, action, "deviceUnavailable"); return@runOnUiThread
+            }
+            val epoch = generation.get()
+            try {
+                val args = invoke.parseArgs(DeviceArgs::class.java)
+                if (!granted() || !writeContactsGranted()) { busy.set(false); failure(invoke, action, "devicePermissionDenied"); return@runOnUiThread }
+                log(action, "approved")
+                worker.execute {
+                    try {
+                        check(active(epoch) && granted() && writeContactsGranted())
+                        val result = work(args)
+                        log(action, "completed")
+                        invoke.resolve(result)
+                    } catch (ignored: Exception) { failure(invoke, action, "deviceUnavailable") }
+                    finally { busy.set(false) }
+                }
+            } catch (ignored: Exception) { busy.set(false); failure(invoke, action, "deviceUnavailable") }
+        }
+    }
+    @Command
+    fun updateContact(invoke: Invoke) = contactMutation(invoke, "contact_update") { args ->
+        val newName = DevicePolicy.directTarget(args.name, args.number)
+        val row = resolveContact(args.query, args.expectedName, args.expectedNumber)
+        val operations = arrayListOf(
+            ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+                .withSelection("${ContactsContract.Data._ID}=? AND ${ContactsContract.Data.MIMETYPE}=?", arrayOf(row.dataId.toString(), Phone.CONTENT_ITEM_TYPE))
+                .withValue(Phone.NUMBER, newName.number).build(),
+            ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+                .withSelection("${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?", arrayOf(row.rawId.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE))
+                .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, newName.name).build())
+        val results = host.contentResolver.applyBatch(ContactsContract.AUTHORITY, operations)
+        check(results.size == 2 && (results[0].count ?: 0) == 1 && (results[1].count ?: 0) >= 1)
+        // Verify the stored number; do not report success from the batch result alone.
+        val stored = host.contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(Phone.NUMBER), "${ContactsContract.Data._ID}=?", arrayOf(row.dataId.toString()), null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        check(stored != null && DevicePolicy.dialNumber(stored) == newName.number)
+        JSObject().put("ok", true)
+    }
+    @Command
+    fun deleteContact(invoke: Invoke) = contactMutation(invoke, "contact_delete") { args ->
+        val row = resolveContact(args.query, args.expectedName, args.expectedNumber)
+        val removed = host.contentResolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, row.contactId), null, null)
+        check(removed >= 1)
+        val remaining = host.contentResolver.query(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, row.contactId), arrayOf(ContactsContract.Contacts._ID), null, null, null)?.use { it.count } ?: 0
+        check(remaining == 0)
+        JSObject().put("ok", true)
+    }
+    /** Launcher apps only (manifest <queries> launcher intent); metadata stays local. */
+    @Command
+    fun appLookup(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                check(enabled.get() && foreground() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
+                val needle = DevicePolicy.query(invoke.parseArgs(DeviceArgs::class.java).query).lowercase()
+                val pm = host.packageManager
+                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val apps = pm.queryIntentActivities(launcher, 0).filter { it.activityInfo.packageName != host.packageName }
+                    .map { it.loadLabel(pm).toString().take(120) to it.activityInfo.packageName }.distinct()
+                val exact = apps.filter { it.first.lowercase() == needle }
+                val chosen = (if (exact.isNotEmpty()) exact else apps.filter { it.first.lowercase().contains(needle) }).take(10)
+                val items = JSONArray(); chosen.forEach { items.put(JSONObject().put("name", it.first).put("package", it.second)) }
+                log("app_lookup", "completed")
+                invoke.resolve(JSObject().put("items", items))
+            } catch (ignored: Exception) { failure(invoke, "app_lookup", "deviceUnavailable") }
+        }
+    }
+    @Command
+    fun openApp(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                check(enabled.get() && foreground() && !busy.get() && !voice.busy && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
+                val target = invoke.parseArgs(DeviceArgs::class.java).packageName
+                check(target.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")) && target != host.packageName)
+                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(target)
+                val activity = host.packageManager.queryIntentActivities(launcher, 0).firstOrNull()?.activityInfo ?: error("not launchable")
+                log("app_open", "approved")
+                host.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(ComponentName(activity.packageName, activity.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                invoke.resolve(JSObject())
+            } catch (ignored: Exception) { failure(invoke, "app_open", "deviceUnavailable") }
+        }
+    }
+    @Command
     fun organizerChoose(invoke: Invoke) {
         host.runOnUiThread {
-            if (!enabled.get() || !foreground() || voice.busy || directPermission != null || termuxPermissionPending || !busy.compareAndSet(false, true)) {
+            if (!enabled.get() || !foreground() || voice.busy || directPermission != null || termuxPermissionPending || endCallPermissionPending || !busy.compareAndSet(false, true)) {
                 failure(invoke, "organizer_choose", "deviceUnavailable"); return@runOnUiThread
             }
             try {
@@ -407,7 +616,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     @Command
     fun searchContacts(invoke: Invoke) {
         host.runOnUiThread {
-            if (!enabled.get() || !foreground() || voice.busy || directPermission != null || termuxPermissionPending || !busy.compareAndSet(false, true)) {
+            if (!enabled.get() || !foreground() || voice.busy || directPermission != null || termuxPermissionPending || endCallPermissionPending || !busy.compareAndSet(false, true)) {
                 failure(invoke, "search_contacts", "deviceUnavailable"); return@runOnUiThread
             }
             try {
@@ -474,7 +683,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     fun dial(invoke: Invoke) {
         host.runOnUiThread {
             try {
-                check(enabled.get() && foreground() && !voice.busy && !busy.get() && directPermission == null && !termuxPermissionPending)
+                check(enabled.get() && foreground() && !voice.busy && !busy.get() && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                 val number = DevicePolicy.dialNumber(invoke.parseArgs(DeviceArgs::class.java).number)
                 log("dial", "approved")
                 // Default dialer path never uses CALL_PHONE or ACTION_CALL.
@@ -491,7 +700,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
             var id: Long? = null
             var kind = "voice_listen"
             try {
-                check(enabled.get() && foreground() && !busy.get() && voicePermissionId == null && directPermission == null && !termuxPermissionPending)
+                check(enabled.get() && foreground() && !busy.get() && voicePermissionId == null && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                 val args = invoke.parseArgs(DeviceArgs::class.java)
                 check(!args.handsFree || args.pushToken.isEmpty())
                 if (args.handsFree) kind = "voice_hands_free"
@@ -532,7 +741,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
         host.runOnUiThread {
             var id: Long? = null
             try {
-                check(enabled.get() && foreground() && !busy.get() && voicePermissionId == null && directPermission == null && !termuxPermissionPending)
+                check(enabled.get() && foreground() && !busy.get() && voicePermissionId == null && directPermission == null && !termuxPermissionPending && !endCallPermissionPending)
                 val args = invoke.parseArgs(DeviceArgs::class.java)
                 val language = VoicePolicy.language(args.language)
                 val text = VoicePolicy.speechText(args.text)

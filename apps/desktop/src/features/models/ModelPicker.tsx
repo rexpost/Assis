@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, Star, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ModelInfo, ProviderProfile } from '@forge-ai/core';
@@ -25,14 +25,19 @@ export function ModelPicker({ profile, sessionId, currentModel, onClose }: { pro
   const prefs = useAppStore(state => state.settings.modelPreferences?.[profile.id]);
   const favorites = useMemo(() => prefs?.favorites ?? [], [prefs]);
   const recents = useMemo(() => prefs?.recents ?? [], [prefs]);
-  useEffect(() => () => controller.current?.abort(), []);
-  const fetchModels = async (refresh: boolean) => {
+  const fetchModels = useCallback(async (refresh: boolean) => {
     if (controller.current) return;
     const request = new AbortController(); controller.current = request; setBusy(true); setStatus('');
     try { const items = await fetchSavedModels(profile, refresh, request.signal); if (!request.signal.aborted) { setModels(items); setStatus(t('modelsFound', { count: items.length })); } }
     catch (error) { if (!request.signal.aborted) setStatus(t(providerErrorKey(error, true))); }
-    finally { controller.current = null; setBusy(false); }
-  };
+    finally { if (controller.current === request) { controller.current = null; setBusy(false); } }
+  }, [profile, t]);
+  useEffect(() => {
+    // Opening the picker is an explicit discovery action. No generation request is sent.
+    // Schedule after StrictMode's setup/cleanup cycle so it does not duplicate the request.
+    const timer = window.setTimeout(() => { void fetchModels(false); }, 0);
+    return () => { window.clearTimeout(timer); controller.current?.abort(); controller.current = null; };
+  }, [fetchModels]);
   const setPrefs = (next: { favorites: string[]; recents: string[] }) => {
     const state = useAppStore.getState();
     const modelPreferences = { ...state.settings.modelPreferences, [profile.id]: next };

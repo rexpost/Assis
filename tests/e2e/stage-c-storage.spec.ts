@@ -11,7 +11,7 @@ test('provider profile and encrypted preview credential persist across reload', 
   await page.goto('/');
   await page.locator('.chat-topbar').getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
-  await dialog.locator('details.settings-advanced > summary').click();
+  await dialog.getByTestId('tab-advanced').click();
   await expect(dialog.getByLabel('Base URL', { exact: true })).toHaveValue('https://example.test/v1');
   await dialog.getByLabel('API key', { exact: true }).fill('test-only-c0-credential');
   await dialog.getByLabel('Model name', { exact: true }).fill('persisted-model');

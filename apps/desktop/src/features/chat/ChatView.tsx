@@ -12,6 +12,7 @@ import { useAppStore } from '../../store';
 import { useChat } from '../../hooks/useChat';
 import { capabilities } from '../../capabilities';
 import { VoiceControls } from '../device/VoiceControls';
+import { agentSupported, chooseAgentFolder, clearDesktopAgentSelection, enableDevice, readAgentMode, saveAgentMode } from '../agent/deviceAgent';
 const WorkspaceDialog = lazy(() => import('../workspace/WorkspaceDialog').then(module => ({ default: module.WorkspaceDialog })));
 
 export function ChatView() {
@@ -21,6 +22,11 @@ export function ChatView() {
 function ChatViewBody() {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
+  const [agentMode, setAgentMode] = useState(readAgentMode);
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [agentStatus, setAgentStatus] = useState('');
+  const [voiceEpoch, setVoiceEpoch] = useState(0);
+  const agentLock = useRef(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const settings = useAppStore((state) => state.settings);
@@ -53,7 +59,7 @@ function ChatViewBody() {
   const savingLock = useRef(false);
 
   const submit = async () => {
-    if ((!input.trim() && !draft.records.length) || isGenerating || draft.busy || savingLock.current || !session || budgetHardStop) return;
+    if ((!input.trim() && !draft.records.length) || agentBusy || (agentMode && agentSupported && draft.records.length > 0) || isGenerating || draft.busy || savingLock.current || !session || budgetHardStop) return;
     if (draft.records.some(item => item.ref.kind === 'image') && !visionSupported) { draft.setError('visionRequired'); return; }
     const sessionId = session.id;
     const content = input;
@@ -65,9 +71,19 @@ function ChatViewBody() {
       const currentProfile = current.settings.profiles.find(item => item.id === currentSession?.profileId);
       if (current.activeSessionId !== sessionId || !currentSession || currentProfile !== activeProfile || (currentSession.modelOverride ?? currentProfile?.model) !== selectedModel) { await deleteAttachmentRecords(refs); return; }
       setInput(''); draft.clear();
-      void send(content, false, refs, sessionId).then(accepted => { if (!accepted) void deleteAttachmentRecords(refs).catch(() => undefined); });
+      void send(content, false, refs, sessionId, agentMode && agentSupported).then(accepted => { if (!accepted) void deleteAttachmentRecords(refs).catch(() => undefined); });
     } catch (error) { draft.setError(error instanceof Error && error.message === 'attachmentStorageLimit' ? attachmentErrorKey(error) : 'attachmentStorageError'); }
     finally { savingLock.current = false; setSavingFiles(false); }
+  };
+
+  const prepareAgent = async (action: 'enable' | 'folder' | 'edit') => {
+    if (agentLock.current || isGenerating || savingFiles) return;
+    agentLock.current = true; setAgentBusy(true); setAgentStatus('');
+    try {
+      if (action === 'enable') { if (await enableDevice()) setAgentStatus('agentReady'); }
+      else if (await chooseAgentFolder(action === 'edit')) setAgentStatus(capabilities.isAndroid ? 'agentFolderCheck' : 'desktopEditorTitle');
+    } catch { setAgentStatus('agentFailed'); }
+    finally { agentLock.current = false; setAgentBusy(false); setVoiceEpoch(previous => previous + 1); }
   };
 
   const changeProfile = (profileId: string) => {
@@ -100,12 +116,20 @@ function ChatViewBody() {
         </div>}
       </div>
       <div className="composer-area">
+        {agentSupported && <section className="agent-toolbar" aria-label={t('agentMode')}>
+          <label><input type="checkbox" checked={agentMode} disabled={isGenerating || savingFiles || agentBusy} onChange={event => { setAgentMode(event.target.checked); saveAgentMode(event.target.checked); setAgentStatus(''); if (!event.target.checked && capabilities.platform === 'windows') void clearDesktopAgentSelection().catch(() => setAgentStatus('agentFailed')); }} />{t('agentMode')}</label>
+          {agentMode && <><div className="saf-actions">
+            {capabilities.isAndroid && <button type="button" className="secondary-button" disabled={isGenerating || savingFiles || agentBusy} onClick={() => void prepareAgent('enable')}>{t('agentEnable')}</button>}
+            <button type="button" className="secondary-button" disabled={isGenerating || savingFiles || agentBusy} onClick={() => void prepareAgent('folder')}>{t(capabilities.isAndroid ? 'agentFolder' : 'desktopFileSelect')}</button>
+            {capabilities.isAndroid && <button type="button" className="secondary-button" disabled={isGenerating || savingFiles || agentBusy} onClick={() => void prepareAgent('edit')}>{t('agentEditFolder')}</button>}
+          </div><p className="muted">{t(capabilities.isAndroid ? 'agentHint' : 'desktopEditIntro')}</p>{agentStatus && <p role="status">{t(agentStatus)}</p>}{draft.records.length > 0 && <p className="warning-note">{t('agentNoAttachments')}</p>}</>}
+        </section>}
         <div className="composer-box" onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); if (!isGenerating && !savingFiles) void draft.addFiles(Array.from(event.dataTransfer.files)); } }} onPaste={event => { const files = Array.from(event.clipboardData.files); if (files.length && !isGenerating && !savingFiles) { event.preventDefault(); void draft.addFiles(files); } }}>
           <AttachmentControls records={draft.records} busy={draft.busy || savingFiles} error={draft.error} disabled={isGenerating} mobile={capabilities.isAndroid} onAdd={files => void draft.addFiles(files)} onRemove={draft.remove} />
           <textarea disabled={savingFiles} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
-          <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={() => void submit()} disabled={(!input.trim() && !draft.records.length) || draft.busy || savingFiles || budgetHardStop} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
+          <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={() => void submit()} disabled={(!input.trim() && !draft.records.length) || (agentMode && agentSupported && draft.records.length > 0) || agentBusy || draft.busy || savingFiles || budgetHardStop} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
         </div>
-        {capabilities.isAndroid && capabilities.isTauri && session && <VoiceControls language={settings.language} reply={lastReply} disabled={settingsOpen || pickerOpen || workspaceOpen || isGenerating || savingFiles} onTranscript={text => setInput(previous => previous.trim() ? `${previous} ${text}` : text)} />}
+        {capabilities.isAndroid && capabilities.isTauri && session && <VoiceControls key={voiceEpoch} language={settings.language} reply={lastReply} disabled={settingsOpen || pickerOpen || workspaceOpen || isGenerating || savingFiles || agentBusy} onTranscript={text => { if (agentMode && !draft.records.length && !input.trim() && !budgetHardStop) { void send(text, false, [], session.id, true).then(accepted => { if (!accepted) setInput(previous => previous.trim() ? `${previous} ${text}` : text); }); } else setInput(previous => previous.trim() ? `${previous} ${text}` : text); }} />}
         {budgetHardStop && <p className="warning-note session-budget-note">{t('sessionBudgetReached')}</p>}{!budgetHardStop && budgetWarning && <p className="warning-note session-budget-note">{t('sessionBudgetWarning')}</p>}
         <div className="composer-disclaimer"><span>{t('networkHint')}</span><span className="session-usage-meter" dir="ltr">{t('sessionUsageMeter', { tokens: usage.tokens })}{usage.cost > 0 ? ` · ${usage.currency && /^[A-Z]{3}$/.test(usage.currency) ? new Intl.NumberFormat(undefined, { style: 'currency', currency: usage.currency }).format(usage.cost) : `${usage.cost.toFixed(4)} ${usage.currency ?? ''}`}` : ''}</span></div>
       </div>

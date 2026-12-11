@@ -38,12 +38,28 @@ test('A2 connection test sends real generation request to mock', async ({ page }
 });
 test('A3 fetch and choose chat model without changing profile', async ({ page }) => {
   await page.route('**/v1/models', route => route.fulfill({ json: { data: [{ id: 'chosen-model', name: 'Chosen model', context_length: 8192, supports_vision: true }] } }));
-  await seed(page); await page.locator('.topbar-model-button').click();
-  await page.getByRole('button', { name: 'Fetch models', exact: true }).click();
+  await seed(page, 2); await page.locator('.topbar-model-button').click();
   await page.locator('.model-option').filter({ hasText: 'Chosen model' }).click();
   await expect(page.locator('.topbar-model-button')).toContainText('chosen-model');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('forge-ai.settings.v1')!));
   expect(saved.profiles[0].model).toBe('text-test');
+  await expect(page.getByText('Fixture message 1', { exact: true })).toBeVisible();
+  // Wait for the real debounced IndexedDB commit, not a fixed sleep or pagehide race.
+  await expect.poll(() => page.evaluate(() => new Promise<string | undefined>((resolve, reject) => {
+    const request = indexedDB.open('forge-ai-sessions', 2);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction('sessions', 'readonly');
+      const row = tx.objectStore('sessions').get('s');
+      tx.oncomplete = () => { const model = row.result?.modelOverride; db.close(); resolve(model); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }))).toBe('chosen-model');
+  await page.reload();
+  await expect(page.locator('.topbar-model-button')).toContainText('chosen-model');
+  await expect(page.getByText('Fixture message 1', { exact: true })).toBeVisible();
 });
 test('A4 selected text is sent once, not repeated in later turns', async ({ page }) => {
   const requests: Array<{ messages: unknown[] }> = [];

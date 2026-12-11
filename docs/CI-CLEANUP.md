@@ -1,3 +1,16 @@
+# CI audit and cost control — Phase 3
+
+Current workflow layout supersedes the historical decisions below:
+
+- `ci.yml`: PRs and main pushes run frontend checks, a consolidated Node host suite, JVM Android policies and functional browser regressions. Manual dispatch also offers `visual_audit=true` to capture the 16 visual combinations. The screenshot matrix is no longer in every CI or release run. The same quality workflow is called once by manual Release.
+- `release.yml`: manual dispatch only on main. `verify_only=true` defaults to producing checked installers without publishing. `verify_only=false` explicitly enables publication. Native lint, Rust Windows tests, signing, version checks, asset digests and release safeguards remain. Node cache was removed from preflight because it installs no dependencies; Cargo caches now explicitly target the actual Tauri workspace. Native jobs still install dependencies once per OS because their toolchains and native npm modules differ.
+- `cleanup.yml` removed: the built-in two-day artifact retention replaces automatic artifact deletion. CI run history is no longer automatically deleted. No `actions: write` permission remains in workflows.
+- The duplicate isolated and Vitest encrypted-backup tests now live in `tests/isolated/crypto-languages.test.mjs`. Every distinct assertion remains; the host suite runs once. The existing mobile CSS regression now checks the actual Phase 1 settings layout rather than the unused old selector.
+
+See `PHASE3-REPORT.md` for current verification and limitations. The entries below describe prior states, not the current triggers.
+
+---
+
 # CI audit and cost control
 
 ## Removed / consolidated

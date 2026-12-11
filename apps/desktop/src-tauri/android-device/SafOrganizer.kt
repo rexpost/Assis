@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.util.AtomicFile
 import app.tauri.plugin.JSObject
@@ -104,6 +105,99 @@ internal class SafOrganizer(private val host: Activity) {
         organizerCheck(cursor.moveToFirst())
         row(cursor).also { organizerCheck(it.id == id && !cursor.moveToNext()) }
     } ?: throw OrganizerFailure("organizerUnavailable")
+    private fun parentAndName(root: Root, path: String): Pair<Entry, String> {
+        val parts = SafPolicy.segments(path, false)
+        organizerCheck(parts.last().none { it in "\"*<>?|" }, "organizerInvalidPath")
+        return directory(root, parts.dropLast(1).joinToString("/").ifEmpty { "." }) to parts.last()
+    }
+    private fun selectedFile(root: Root, path: String): Entry {
+        val (parent, name) = parentAndName(root, path)
+        val item = find(root, parent, name)
+        organizerCheck(!item.directory && !item.virtual, "organizerUnsupported")
+        return item
+    }
+    private fun newDocument(root: Root, parent: Entry, name: String, mime: String, allowed: () -> Boolean): Uri {
+        organizerCheck(matching(children(root, parent), name).isEmpty(), "organizerCollision")
+        organizerCheck(allowed() && validate(root.uri) == root.entry.id)
+        val made = DocumentsContract.createDocument(resolver, document(root.uri, parent.id), mime, name) ?: throw OrganizerFailure("organizerUnavailable")
+        val actual = find(root, parent, name)
+        organizerCheck(DocumentsContract.getDocumentId(made) == actual.id && actual.directory == (mime == DocumentsContract.Document.MIME_TYPE_DIR), "organizerChanged")
+        return document(root.uri, actual.id)
+    }
+    fun createFile(path: String, text: String, allowed: () -> Boolean) {
+        val bytes = SafEditPolicy.encode(text)
+        val base = root()
+        val (parent, name) = parentAndName(base, path)
+        val made = newDocument(base, parent, name, "application/octet-stream", allowed)
+        organizerCheck(allowed())
+        val descriptor = resolver.openFileDescriptor(made, "rw") ?: throw OrganizerFailure("organizerUnavailable")
+        ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+            organizerCheck(descriptor.statSize == 0L && allowed(), "organizerChanged")
+            output.write(bytes)
+            output.fd.sync()
+        }
+        val checked = stamp(base, selectedFile(base, path))
+        organizerCheck(checked.size == bytes.size.toLong() && checked.hash == SafEditPolicy.hash(text), "organizerChanged")
+    }
+    fun createDirectory(path: String, allowed: () -> Boolean) {
+        val base = root()
+        val (parent, name) = parentAndName(base, path)
+        newDocument(base, parent, name, DocumentsContract.Document.MIME_TYPE_DIR, allowed)
+    }
+    fun fileInfo(path: String): JSObject {
+        val base = root()
+        val version = stamp(base, selectedFile(base, path))
+        return JSObject().apply { put("hash", version.hash); put("size", version.size) }
+    }
+    fun readFile(path: String): JSObject {
+        val base = root()
+        val file = selectedFile(base, path)
+        val text = resolver.openInputStream(document(base.uri, file.id))?.use(SafEditPolicy::read) ?: throw OrganizerFailure("organizerUnavailable")
+        val version = stamp(base, file)
+        organizerCheck(version.hash == SafEditPolicy.hash(text), "organizerChanged")
+        return JSObject().apply { put("text", text); put("hash", version.hash) }
+    }
+    fun copyFile(source: String, destination: String, allowed: () -> Boolean) {
+        val base = root()
+        val file = selectedFile(base, source)
+        val before = stamp(base, file)
+        val (parent, name) = parentAndName(base, destination)
+        val made = newDocument(base, parent, name, file.mime, allowed)
+        organizerCheck(allowed())
+        val digest = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        resolver.openInputStream(document(base.uri, file.id))?.use { input ->
+            val descriptor = resolver.openFileDescriptor(made, "rw") ?: throw OrganizerFailure("organizerUnavailable")
+            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+                organizerCheck(descriptor.statSize == 0L && allowed(), "organizerChanged")
+                val buffer = ByteArray(16384)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    organizerCheck(count > 0 && allowed())
+                    total += count
+                    organizerCheck(total <= before.size && total <= OrganizerPolicy.MAX_BYTES, "organizerFileLimit")
+                    output.write(buffer, 0, count)
+                    digest.update(buffer, 0, count)
+                }
+                output.fd.sync()
+            }
+        } ?: throw OrganizerFailure("organizerUnavailable")
+        val after = stamp(base, selectedFile(base, destination))
+        organizerCheck(total == before.size && hex(digest.digest()) == before.hash && after.size == before.size && after.hash == before.hash && stamp(base, selectedFile(base, source)) == before, "organizerChanged")
+    }
+    fun deleteFile(path: String, expectedHash: String, allowed: () -> Boolean) {
+        val base = root()
+        val file = selectedFile(base, path)
+        if (expectedHash.isNotEmpty()) {
+            val before = stamp(base, file)
+            organizerCheck(before.hash == expectedHash && allowed() && stamp(base, selectedFile(base, path)) == before, "organizerChanged")
+        } else {
+            // Legacy manual deletion retains its explicit UI review and file identity check.
+            organizerCheck(allowed() && selectedFile(base, path) == file, "organizerChanged")
+        }
+        organizerCheck(DocumentsContract.deleteDocument(resolver, document(base.uri, file.id)), "organizerUnavailable")
+    }
     private fun root(): Root {
         val tree = saved() ?: throw OrganizerFailure("organizerPermissionLost")
         val root = entry(tree, validate(tree))
@@ -238,6 +332,30 @@ internal class SafOrganizer(private val host: Activity) {
             put("items", JSONArray().also { array -> safe.take(SafPolicy.MAX_LIST).forEach { array.put(JSONObject().put("name", it.name).put("folder", it.directory)) } })
             put("truncated", rows.size != safe.size || safe.size > SafPolicy.MAX_LIST)
         }
+    }
+    /** Bounded breadth-first name search inside the selected tree only. Metadata only; no file content is read. */
+    fun search(query: String, allowed: () -> Boolean): JSObject {
+        val needle = OrganizerPolicy.nameKey(query.trim())
+        organizerCheck(needle.isNotEmpty() && needle.length <= 100, "organizerInvalidPath")
+        val root = root()
+        val queue = ArrayDeque<Triple<Entry, String, Int>>()
+        queue.add(Triple(root.entry, "", 0))
+        val found = JSONArray()
+        val visited = mutableSetOf(root.entry.id)
+        var scanned = 0
+        var truncated = false
+        while (queue.isNotEmpty() && !truncated) {
+            val (dir, prefix, depth) = queue.removeFirst()
+            organizerCheck(allowed(), "deviceUnavailable")
+            for (item in children(root, dir)) {
+                if (++scanned > 5000 || found.length() >= 50) { truncated = true; break }
+                if (item.virtual || !SafPolicy.validName(item.name)) continue
+                val path = if (prefix.isEmpty()) item.name else prefix + "/" + item.name
+                if (OrganizerPolicy.nameKey(item.name).contains(needle)) found.put(JSONObject().put("path", path).put("folder", item.directory))
+                if (item.directory && depth < 8 && visited.add(item.id)) queue.add(Triple(item, path, depth + 1))
+            }
+        }
+        return JSObject().apply { put("items", found); put("truncated", truncated || queue.isNotEmpty()) }
     }
     fun prepare(source: String, destination: String, undo: Boolean, epoch: Long, now: Long): JSObject {
         val root = root()

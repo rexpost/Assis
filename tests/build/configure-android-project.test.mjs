@@ -74,6 +74,9 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(manifest, /android\.speech\.RecognitionService/);
   assert.match(manifest, /android\.intent\.action\.TTS_SERVICE/);
   assert.equal((manifest.match(/android\.permission\.CALL_PHONE/g) ?? []).length, 1);
+  assert.equal((manifest.match(/android\.permission\.WRITE_CONTACTS/g) ?? []).length, 1);
+  assert.equal((manifest.match(/<queries>[\s\S]*?<intent><action android:name="android\.intent\.action\.MAIN" \/><category android:name="android\.intent\.category\.LAUNCHER" \/><\/intent>/g) ?? []).length, 1);
+  assert.doesNotMatch(manifest, /QUERY_ALL_PACKAGES/);
   assert.match(manifest, /android:name="android\.hardware\.telephony" android:required="false"/);
   assert.equal((manifest.match(/com\.termux\.permission\.RUN_COMMAND/g) ?? []).length, 1);
   assert.match(manifest, /<package android:name="com\.termux"/);

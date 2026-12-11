@@ -38,6 +38,7 @@ async function prepare(page: Page, language: 'en' | 'fa', theme: 'light' | 'dark
       }), { headers: { 'Content-Type': 'text/event-stream' } });
     };
   }, { language, theme });
+  await page.route('**/v1/models', route => route.fulfill({ json: { data: [{ id: 'text-test', name: 'Synthetic model' }] } }));
   await page.goto('/');
   await expect(page.locator('.composer-box textarea')).toBeVisible();
   await expect(page.locator('.code-block-wrap')).toBeVisible({ timeout: 15000 });
@@ -52,7 +53,7 @@ async function capture(page: Page, testInfo: TestInfo, name: string) {
 for (const width of widths) {
   for (const language of languages) {
     for (const theme of themes) {
-      test(`visual audit captures chat/settings/model/attachments ${width}px ${language} ${theme}`, async ({ page }, testInfo) => {
+      test(`@visual visual audit captures chat/settings/model/attachments ${width}px ${language} ${theme}`, async ({ page }, testInfo) => {
         await prepare(page, language, theme, width);
         const suffix = `${width}-${language}-${theme}`;
         await capture(page, testInfo, `chat-${suffix}`);
