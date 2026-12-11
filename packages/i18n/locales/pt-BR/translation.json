@@ -534,5 +534,9 @@
   "cliSandboxUsage": "Uso: forge-ai --edit-copy-sandbox /approved/folder \"task\"",
   "cliSandboxWarning": "Modo isolado: os comandos só são executados após revisão sobre cópias selecionadas somente para leitura. Os diretórios de software do sistema ficam visíveis; a saída pode chegar ao provedor do modelo. Sem rede ou escrita nos originais. Use somente uma instalação Linux confiável.",
   "cliSandboxAction": "Revise o comando isolado exato, as versões de arquivos aprovadas e os limites (operação perigosa):",
-  "cliSandboxUnavailable": "Comandos isolados exigem usuário Linux sem root, Bubblewrap e prlimit instalados no sistema e namespaces de usuário funcionais. Nenhum comando foi executado fora do isolamento."
+  "cliSandboxUnavailable": "Comandos isolados exigem usuário Linux sem root, Bubblewrap e prlimit instalados no sistema e namespaces de usuário funcionais. Nenhum comando foi executado fora do isolamento.",
+  "deviceAgentTitle": "Assistente do dispositivo",
+  "deviceAgentPrompt": "Descreva a busca de contatos ou a tarefa de discagem",
+  "deviceAgentConsent": "Enviar esta solicitação para {{endpoint}}? Apenas o texto da tarefa será enviado. Os contatos permanecem no dispositivo.",
+  "deviceAgentHint": "O modelo propõe buscar contatos ou abrir o discador. Confirme cada ação separadamente; não há chamadas automáticas nem envio de contatos."
 }

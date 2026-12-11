@@ -534,5 +534,9 @@
   "cliSandboxUsage": "Utilisation : forge-ai --edit-copy-sandbox /approved/folder \"task\"",
   "cliSandboxWarning": "Mode isolé : les commandes ne s’exécutent qu’après examen sur les copies sélectionnées en lecture seule. Les répertoires des logiciels système sont visibles ; la sortie peut parvenir au fournisseur du modèle. Pas de réseau ni d’écriture sur les originaux. Utilisez uniquement une installation Linux fiable.",
   "cliSandboxAction": "Examinez la commande isolée exacte, les versions de fichiers approuvées et les limites (opération dangereuse) :",
-  "cliSandboxUnavailable": "Les commandes isolées nécessitent un utilisateur Linux non root, Bubblewrap et prlimit installés dans le système et des espaces de noms utilisateur fonctionnels. Aucune commande n’a été exécutée hors isolation."
+  "cliSandboxUnavailable": "Les commandes isolées nécessitent un utilisateur Linux non root, Bubblewrap et prlimit installés dans le système et des espaces de noms utilisateur fonctionnels. Aucune commande n’a été exécutée hors isolation.",
+  "deviceAgentTitle": "Assistant de l’appareil",
+  "deviceAgentPrompt": "Décrivez la recherche de contact ou la tâche de numérotation",
+  "deviceAgentConsent": "Envoyer cette demande à {{endpoint}} ? Seul le texte de la demande est envoyé. Les contacts restent sur l’appareil.",
+  "deviceAgentHint": "Le modèle propose de rechercher un contact ou d’ouvrir le composeur. Confirmez chaque action séparément ; aucun appel automatique ni transfert de contacts."
 }

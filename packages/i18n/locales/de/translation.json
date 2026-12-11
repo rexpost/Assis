@@ -534,5 +534,9 @@
   "cliSandboxUsage": "Aufruf: forge-ai --edit-copy-sandbox /approved/folder \"task\"",
   "cliSandboxWarning": "Sandbox-Modus: Befehle dürfen erst nach Prüfung auf ausgewählten schreibgeschützten Kopien laufen. Systemsoftware-Verzeichnisse sind sichtbar; Ausgaben können den Modellanbieter erreichen. Kein Netzwerk und keine Änderungen an Originaldateien. Verwende nur eine vertrauenswürdige Linux-Installation.",
   "cliSandboxAction": "Prüfe den exakten isolierten Befehl, die genehmigten Dateiversionen und Grenzen (gefährlicher Vorgang):",
-  "cliSandboxUnavailable": "Isolierte Befehle erfordern Linux ohne Root-Benutzer, systemweites Bubblewrap und prlimit sowie funktionsfähige Benutzer-Namensräume. Kein Befehl wurde außerhalb der Isolation ausgeführt."
+  "cliSandboxUnavailable": "Isolierte Befehle erfordern Linux ohne Root-Benutzer, systemweites Bubblewrap und prlimit sowie funktionsfähige Benutzer-Namensräume. Kein Befehl wurde außerhalb der Isolation ausgeführt.",
+  "deviceAgentTitle": "Geräteassistent",
+  "deviceAgentPrompt": "Beschreiben Sie die Kontaktsuche oder Wählaufgabe",
+  "deviceAgentConsent": "Diese Anfrage an {{endpoint}} senden? Nur der Aufgabentext wird gesendet. Kontakte bleiben auf dem Gerät.",
+  "deviceAgentHint": "Das Modell schlägt eine Kontaktsuche oder das Öffnen der Wählhilfe vor. Bestätigen Sie jede Aktion einzeln; keine automatischen Anrufe oder Kontaktübertragung."
 }

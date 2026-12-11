@@ -534,5 +534,9 @@
   "cliSandboxUsage": "Usage: forge-ai --edit-copy-sandbox /approved/folder \"task\"",
   "cliSandboxWarning": "Sandbox mode: commands may run only after review against selected read-only copies. System software directories are visible; output can reach the model provider. No network or original-file writes. Use only a trusted Linux installation.",
   "cliSandboxAction": "Review the exact isolated command, approved file versions and limits (dangerous operation):",
-  "cliSandboxUnavailable": "Isolated commands require a non-root Linux user, system Bubblewrap and prlimit, and working user namespaces. No command was run outside isolation."
+  "cliSandboxUnavailable": "Isolated commands require a non-root Linux user, system Bubblewrap and prlimit, and working user namespaces. No command was run outside isolation.",
+  "deviceAgentTitle": "Device assistant",
+  "deviceAgentPrompt": "Describe the contact or dialer task",
+  "deviceAgentConsent": "Send this request to {{endpoint}}? Only the task text will be sent. Contacts remain local.",
+  "deviceAgentHint": "The model proposes a contact search or opening the dialer. Review each action separately; no automatic call or contact upload."
 }

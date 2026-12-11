@@ -534,5 +534,9 @@
   "cliSandboxUsage": "Kullanım: forge-ai --edit-copy-sandbox /approved/folder \"task\"",
   "cliSandboxWarning": "Yalıtılmış mod: Komutlar yalnızca incelemeden sonra seçilen salt okunur kopyalarda çalışır. Sistem yazılımı dizinleri görülebilir; çıktı model sağlayıcısına ulaşabilir. Ağ ve özgün dosyalara yazma yoktur. Yalnızca güvenilir bir Linux kurulumu kullanın.",
   "cliSandboxAction": "Tam yalıtılmış komutu, onaylanan dosya sürümlerini ve sınırları inceleyin (tehlikeli işlem):",
-  "cliSandboxUnavailable": "Yalıtılmış komutlar root olmayan bir Linux kullanıcısı, sistemde Bubblewrap ve prlimit ve çalışan kullanıcı ad alanları gerektirir. Yalıtım dışında hiçbir komut çalıştırılmadı."
+  "cliSandboxUnavailable": "Yalıtılmış komutlar root olmayan bir Linux kullanıcısı, sistemde Bubblewrap ve prlimit ve çalışan kullanıcı ad alanları gerektirir. Yalıtım dışında hiçbir komut çalıştırılmadı.",
+  "deviceAgentTitle": "Cihaz asistanı",
+  "deviceAgentPrompt": "Kişi arama veya numara çevirme görevini açıklayın",
+  "deviceAgentConsent": "Bu istek {{endpoint}} adresine gönderilsin mi? Yalnızca istek metni gönderilir. Kişiler cihazda kalır.",
+  "deviceAgentHint": "Model kişi aramayı veya arama ekranını açmayı önerir. Her işlemi ayrı ayrı onaylayın; otomatik arama veya kişi aktarımı yapılmaz."
 }

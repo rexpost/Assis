@@ -534,5 +534,9 @@
   "cliSandboxUsage": "用法：forge-ai --edit-copy-sandbox /approved/folder \"task\"",
   "cliSandboxWarning": "隔离模式：仅在审核后，命令才可在选定的只读副本上运行。系统软件目录可见，输出可能发送给模型提供商。禁止网络访问和写入原始文件。请仅使用可信的 Linux 安装。",
   "cliSandboxAction": "审核确切的隔离命令、已批准的文件版本及限制（危险操作）：",
-  "cliSandboxUnavailable": "隔离命令需要非 root Linux 用户、系统安装的 Bubblewrap 和 prlimit 以及可用的用户命名空间。没有命令在隔离环境之外运行。"
+  "cliSandboxUnavailable": "隔离命令需要非 root Linux 用户、系统安装的 Bubblewrap 和 prlimit 以及可用的用户命名空间。没有命令在隔离环境之外运行。",
+  "deviceAgentTitle": "设备助手",
+  "deviceAgentPrompt": "描述联系人搜索或拨号任务",
+  "deviceAgentConsent": "将此请求发送到 {{endpoint}}？仅发送任务文本，联系人保留在设备上。",
+  "deviceAgentHint": "模型建议搜索联系人或打开拨号界面。请分别确认每项操作；不会自动拨打电话或上传联系人。"
 }

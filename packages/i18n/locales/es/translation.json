@@ -534,5 +534,9 @@
   "cliSandboxUsage": "Uso: forge-ai --edit-copy-sandbox /approved/folder \"task\"",
   "cliSandboxWarning": "Modo aislado: los comandos solo se ejecutan tras revisarlos sobre copias seleccionadas de solo lectura. Los directorios del software del sistema son visibles; la salida puede llegar al proveedor del modelo. Sin red ni escritura en los originales. Utiliza únicamente una instalación de Linux de confianza.",
   "cliSandboxAction": "Revisa el comando aislado exacto, las versiones de archivos aprobadas y los límites (operación peligrosa):",
-  "cliSandboxUnavailable": "Los comandos aislados requieren un usuario Linux no root, Bubblewrap y prlimit instalados en el sistema y espacios de nombres de usuario funcionales. No se ejecutó ningún comando fuera del aislamiento."
+  "cliSandboxUnavailable": "Los comandos aislados requieren un usuario Linux no root, Bubblewrap y prlimit instalados en el sistema y espacios de nombres de usuario funcionales. No se ejecutó ningún comando fuera del aislamiento.",
+  "deviceAgentTitle": "Asistente del dispositivo",
+  "deviceAgentPrompt": "Describe la tarea de contactos o de marcación",
+  "deviceAgentConsent": "¿Enviar esta solicitud a {{endpoint}}? Solo se enviará el texto de la tarea. Los contactos permanecen en el dispositivo.",
+  "deviceAgentHint": "El modelo propone buscar contactos o abrir el marcador. Revisa cada acción por separado; no hay llamadas automáticas ni envío de contactos."
 }
