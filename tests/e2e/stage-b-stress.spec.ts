@@ -37,7 +37,9 @@ test('long streaming response does not pull the reader back to the bottom', asyn
   await input.fill('Write a long answer while I read older messages.');
   await page.locator('.send-button').click();
   await expect(page.locator('.message-assistant').last().locator('.markdown-body')).toContainText('chunk-', { timeout: 10000 });
-  await scroller.evaluate(element => { element.scrollTop = 0; });
+  await scroller.hover();
+  await page.mouse.wheel(0, -100000);
+  await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBeLessThan(120);
   await expect(page.locator('.send-button:not(.stop-button)')).toBeVisible({ timeout: 20000 });
   const scrollTop = await scroller.evaluate(element => element.scrollTop);
   expect(scrollTop).toBeLessThan(120);
