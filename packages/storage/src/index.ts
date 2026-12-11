@@ -1,4 +1,4 @@
-import type { ProviderProfile } from '@forge-ai/core';
+import { isSupportedLanguage, type ProviderProfile, type SupportedLanguage } from '@forge-ai/core';
 
 const SETTINGS_KEY = 'forge-ai.settings.v1';
 const SESSIONS_KEY = 'forge-ai.sessions.v1';
@@ -30,7 +30,7 @@ export interface AppSettings {
   modelPreferences?: Record<string, { favorites: string[]; recents: string[] }>;
   conversation?: ConversationSettings;
   memoryEnabled?: boolean;
-  language: 'en' | 'fa';
+  language: SupportedLanguage;
   theme: 'system' | 'light' | 'dark';
   usePersianDigits: boolean;
   replyInUiLanguage: boolean;
@@ -47,7 +47,7 @@ export function parseSettings(raw: string, fallback: AppSettings): AppSettings {
       !parsed.profiles.every(p => p && typeof p.id === 'string' && typeof p.name === 'string' &&
         typeof p.model === 'string' && typeof p.baseUrl === 'string' &&
         ['openai-compatible', 'anthropic', 'gemini', 'ollama'].includes(p.kind)) ||
-      !['en', 'fa'].includes(parsed.language ?? '') || !['system', 'light', 'dark'].includes(parsed.theme ?? '')) throw new Error('invalidSettings');
+      !isSupportedLanguage(parsed.language) || !['system', 'light', 'dark'].includes(parsed.theme ?? '')) throw new Error('invalidSettings');
   // Allowlist profile properties; never copy unknown legacy credential fields.
   const profiles = parsed.profiles.map(p => ({
     id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, model: p.model,

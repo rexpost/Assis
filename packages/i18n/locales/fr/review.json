@@ -1,0 +1,26 @@
+{
+  "status": "machine-translated complete dictionary; human review required",
+  "englishFallbackKeys": [],
+  "intentionallySharedKeys": [
+    "appName",
+    "assistant",
+    "codeLabel",
+    "messageCount_few",
+    "messageCount_many",
+    "messageCount_one",
+    "messageCount_other",
+    "messageCount_two",
+    "messageCount_zero",
+    "mode",
+    "persian",
+    "presetAnthropic",
+    "presetGemini",
+    "presetOllama",
+    "presetOpenAI",
+    "presetOpenRouter",
+    "providerAnthropic",
+    "providerGemini",
+    "providerOllama",
+    "version"
+  ]
+}

@@ -1,3 +1,4 @@
+import { detectLanguage } from '@forge-ai/core';
 import { create } from 'zustand';
 import { createProfile } from '@forge-ai/config';
 import { createSession, type Session, type ChatMessage, type RunMode } from '@forge-ai/core';
@@ -11,7 +12,7 @@ const initialProfile = createProfile('openai');
 const fallbackSettings: AppSettings = {
   profiles: [initialProfile],
   activeProfileId: initialProfile.id,
-  language: typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('fa') ? 'fa' : 'en',
+  language: detectLanguage(typeof navigator !== 'undefined' ? navigator.language : 'en'),
   theme: 'system',
   usePersianDigits: false,
   replyInUiLanguage: true,

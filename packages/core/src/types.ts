@@ -60,6 +60,8 @@ export interface ChatRequest {
   messages: Pick<ChatMessage, 'role' | 'content'>[];
   attachments?: AttachmentInput[];
   signal?: AbortSignal;
+  /** Keep approved workspace data on the selected provider origin. */
+  rejectRedirects?: boolean;
   systemPrompt?: string;
   /** Stable prefix kept byte-identical across turns for provider prefix caching. */
   systemSuffix?: string;

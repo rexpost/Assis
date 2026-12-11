@@ -1,3 +1,4 @@
+import { languageDirection } from '@forge-ai/core';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '@fontsource-variable/vazirmatn';
@@ -12,7 +13,7 @@ function applyPresentation() {
   const settings = useAppStore.getState().settings;
   document.documentElement.dataset.theme = settings.theme;
   document.documentElement.lang = settings.language;
-  document.documentElement.dir = settings.language === 'fa' ? 'rtl' : 'ltr';
+  document.documentElement.dir = languageDirection(settings.language);
   if (i18n.language !== settings.language) void i18n.changeLanguage(settings.language);
 }
 applyPresentation();
