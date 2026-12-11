@@ -62,7 +62,7 @@ class DeviceArgs {
 }
 
 /** Foreground manual controls only. Never callable from the model tool protocol. */
-@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [Manifest.permission.ANSWER_PHONE_CALLS], alias = "endcall"), Permission(strings = [Manifest.permission.WRITE_CONTACTS], alias = "contactswrite"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux")])
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [Manifest.permission.ANSWER_PHONE_CALLS], alias = "endcall"), Permission(strings = [Manifest.permission.WRITE_CONTACTS], alias = "contactswrite"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux"), Permission(strings = [Manifest.permission.SEND_SMS], alias = "sms"), Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
 class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     private val enabled = AtomicBoolean(false)
     private val generation = AtomicLong(0)
@@ -768,4 +768,156 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
         host.runOnUiThread { voice.cancel(); invoke.resolve(JSObject()) }
     }
 
+    // ---- Assistant: continuous voice session, contacts, calls and SMS. No foreground/enabled gate by design. ----
+    private val assistantPool = Executors.newCachedThreadPool()
+    private var afterPermission: ((Invoke) -> Unit)? = null
+    private var requiredAfterPermission: List<String> = emptyList()
+    private fun aliasGranted(alias: String): Boolean = when (alias) {
+        "microphone" -> microphoneGranted()
+        "contacts" -> granted()
+        "phone" -> phoneGranted()
+        "sms" -> ContextCompat.checkSelfPermission(host, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+        "endcall" -> ContextCompat.checkSelfPermission(host, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+        "notifications" -> Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(host, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        else -> false
+    }
+    /** Asks for whatever is missing in `ask`, then runs `next` if everything in `need` is granted. */
+    private fun withPermissions(invoke: Invoke, ask: List<String>, need: List<String>, action: String, next: (Invoke) -> Unit) {
+        val missing = ask.filter { !aliasGranted(it) }
+        if (missing.isEmpty()) { next(invoke); return }
+        afterPermission = next
+        requiredAfterPermission = need
+        try { requestPermissionForAliases(missing.toTypedArray(), invoke, "onAssistantPermission") }
+        catch (error: Exception) { afterPermission = null; failure(invoke, action, "devicePermissionDenied") }
+    }
+    @PermissionCallback
+    private fun onAssistantPermission(invoke: Invoke) {
+        host.runOnUiThread {
+            val next = afterPermission; afterPermission = null
+            if (next == null || requiredAfterPermission.any { !aliasGranted(it) }) failure(invoke, "assistant_permission", "devicePermissionDenied")
+            else next(invoke)
+        }
+    }
+    private fun toolError(error: Exception): String = when {
+        error is SecurityException -> "devicePermissionDenied"
+        error.message == "devicePermissionDenied" || error.message == "deviceInvalidNumber" -> error.message!!
+        else -> "deviceUnavailable"
+    }
+    @Command
+    fun assistantStart(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                val language = VoicePolicy.language(invoke.parseArgs(DeviceArgs::class.java).language)
+                withPermissions(invoke, listOf("microphone", "contacts", "phone", "sms", "notifications"), listOf("microphone"), "assistant_start") {
+                    try {
+                        if (!AssistantService.running) AssistantService.start(host, language) else AssistantService.listenNow()
+                        log("assistant_voice", "started")
+                        it.resolve(JSObject().put("running", true))
+                    } catch (ignored: Exception) { failure(it, "assistant_voice", "voiceUnavailable") }
+                }
+            } catch (ignored: Exception) { failure(invoke, "assistant_start", "voiceUnavailable") }
+        }
+    }
+    /** Long poll: one event (transcript / state / stopped) or an idle tick after 25 seconds. */
+    @Command
+    fun assistantNext(invoke: Invoke) {
+        assistantPool.execute {
+            try {
+                val event = AssistantService.events.poll(25, TimeUnit.SECONDS)
+                invoke.resolve(if (event != null) JSObject(event.toString()) else JSObject().put("type", "idle"))
+            } catch (ignored: Exception) { invoke.reject("voiceUnavailable") }
+        }
+    }
+    @Command
+    fun assistantSpeak(invoke: Invoke) {
+        try { AssistantService.speak(invoke.parseArgs(DeviceArgs::class.java).text); invoke.resolve(JSObject()) }
+        catch (ignored: Exception) { invoke.reject("voiceUnavailable") }
+    }
+    /** Long poll for requests typed or spoken in the quick-settings overlay (prompt / voice / voice_stop). */
+    @Command
+    fun overlayNext(invoke: Invoke) {
+        assistantPool.execute {
+            try {
+                val event = OverlayBridge.events.poll(25, TimeUnit.SECONDS)
+                invoke.resolve(if (event != null) JSObject(event.toString()) else JSObject().put("type", "idle"))
+            } catch (ignored: Exception) { invoke.reject("deviceUnavailable") }
+        }
+    }
+    @Command
+    fun overlayReply(invoke: Invoke) {
+        try { OverlayBridge.reply(invoke.parseArgs(DeviceArgs::class.java).text); invoke.resolve(JSObject()) }
+        catch (ignored: Exception) { invoke.reject("deviceUnavailable") }
+    }
+    /** Android 13+ shows a system prompt to add the tile; older versions add it from the quick-settings editor. */
+    @Command
+    fun overlayAddTile(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    host.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                        android.content.ComponentName(host, AssistantTile::class.java), "ForgeAI",
+                        android.graphics.drawable.Icon.createWithResource(host, host.applicationInfo.icon), host.mainExecutor) { }
+                }
+                invoke.resolve(JSObject().put("supported", android.os.Build.VERSION.SDK_INT >= 33))
+            } catch (ignored: Exception) { invoke.reject("deviceUnavailable") }
+        }
+    }
+    @Command
+    fun assistantStop(invoke: Invoke) {
+        AssistantService.stop(host)
+        try { log("assistant_voice", "stopped") } catch (ignored: Exception) { /* Stopping takes priority. */ }
+        invoke.resolve(JSObject())
+    }
+    @Command
+    fun contactsFind(invoke: Invoke) {
+        host.runOnUiThread {
+            withPermissions(invoke, listOf("contacts"), listOf("contacts"), "contacts_find") { call ->
+                val query = call.parseArgs(DeviceArgs::class.java).query
+                assistantPool.execute {
+                    try {
+                        val items = AssistantTools.find(host, query)
+                        log("contacts_find", "completed")
+                        call.resolve(JSObject().put("items", AssistantTools.toJson(items)))
+                    } catch (error: Exception) { failure(call, "contacts_find", toolError(error)) }
+                }
+            }
+        }
+    }
+    @Command
+    fun assistantCall(invoke: Invoke) {
+        host.runOnUiThread {
+            withPermissions(invoke, listOf("phone"), listOf("phone"), "assistant_call") { call ->
+                try {
+                    AssistantTools.call(host, call.parseArgs(DeviceArgs::class.java).number)
+                    try { log("assistant_call", "placed") } catch (ignored: Exception) { /* Never retry a dispatched call. */ }
+                    call.resolve(JSObject())
+                } catch (error: Exception) { failure(call, "assistant_call", toolError(error)) }
+            }
+        }
+    }
+    @Command
+    fun assistantSms(invoke: Invoke) {
+        host.runOnUiThread {
+            withPermissions(invoke, listOf("sms"), listOf("sms"), "assistant_sms") { call ->
+                try {
+                    val args = call.parseArgs(DeviceArgs::class.java)
+                    AssistantTools.sms(host, args.number, args.text)
+                    try { log("assistant_sms", "sent") } catch (ignored: Exception) { /* Never retry a sent message. */ }
+                    call.resolve(JSObject())
+                } catch (error: Exception) { failure(call, "assistant_sms", toolError(error)) }
+            }
+        }
+    }
+    @Command
+    fun assistantEndCall(invoke: Invoke) {
+        host.runOnUiThread {
+            withPermissions(invoke, listOf("endcall"), listOf("endcall"), "assistant_end_call") { call ->
+                try {
+                    val ended = AssistantTools.endCall(host)
+                    try { log("assistant_end_call", if (ended) "completed" else "not_ended") } catch (ignored: Exception) { /* Do not retry. */ }
+                    call.resolve(JSObject().put("ended", ended))
+                } catch (error: Exception) { failure(call, "assistant_end_call", toolError(error)) }
+            }
+        }
+    }
 }

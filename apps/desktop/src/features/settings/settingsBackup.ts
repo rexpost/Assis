@@ -38,7 +38,7 @@ export function importSettings(raw: string, current: AppSettings): AppSettings {
   const conversation = c && typeof c.summaryEnabled === 'boolean' && Number.isFinite(c.windowMessages) && Number.isFinite(c.maxSummaryTokens) && Number.isFinite(c.warningPercent) && typeof c.hardStop === 'boolean' ? {
     summaryEnabled: c.summaryEnabled, summaryProfileId: idMap.get(c.summaryProfileId ?? ''),
     summaryModel: typeof c.summaryModel === 'string' ? c.summaryModel.slice(0, 512) : undefined,
-    windowMessages: Math.min(200, Math.max(6, c.windowMessages)), maxSummaryTokens: Math.min(2048, Math.max(64, c.maxSummaryTokens)),
+    windowMessages: Math.max(6, c.windowMessages), maxSummaryTokens: Math.max(64, c.maxSummaryTokens),
     warningPercent: Math.min(100, Math.max(50, c.warningPercent)), hardStop: c.hardStop,
     sessionTokenBudget: typeof c.sessionTokenBudget === 'number' && c.sessionTokenBudget >= 0 ? c.sessionTokenBudget : undefined,
     sessionCostBudget: typeof c.sessionCostBudget === 'number' && c.sessionCostBudget >= 0 ? c.sessionCostBudget : undefined,

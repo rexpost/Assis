@@ -155,7 +155,7 @@ await fs.copyFile(fileURLToPath(new URL('../apps/desktop/src-tauri/android-secur
 for (const name of ['SafPolicy.kt', 'SafVersionCache.kt', 'SafEditPolicy.kt', 'SafWorkspacePlugin.kt']) {
   await fs.copyFile(fileURLToPath(new URL(`../apps/desktop/src-tauri/android-workspace/${name}`, import.meta.url)), path.join(kotlin, name));
 }
-for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt']) {
+for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'AssistantService.kt', 'AssistantTile.kt', 'OverlayActivity.kt', 'AssistantTools.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt']) {
   await fs.copyFile(fileURLToPath(new URL(`../apps/desktop/src-tauri/android-device/${name}`, import.meta.url)), path.join(kotlin, name));
 }
 for (const [folder, filename, content] of [
@@ -188,6 +188,11 @@ if (!manifest.includes('android.permission.WRITE_CONTACTS')) manifest = manifest
 if (!manifest.includes('android.permission.RECORD_AUDIO')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />');
 if (!manifest.includes('android.permission.CALL_PHONE')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.CALL_PHONE" />');
 if (!manifest.includes('android.permission.ANSWER_PHONE_CALLS')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />');
+for (const permission of ['android.permission.SEND_SMS', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK']) {
+  if (!manifest.includes(permission)) manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <uses-permission android:name="${permission}" />`);
+}
+if (!manifest.includes('.AssistantTile')) manifest = manifest.replace('</application>', '    <service android:name=".AssistantTile" android:exported="true" android:label="ForgeAI" android:icon="@mipmap/ic_launcher" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">\n        <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>\n    </service>\n    <activity android:name=".OverlayActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" />\n    </application>');
+if (!manifest.includes('.AssistantService')) manifest = manifest.replace('</application>', '    <service android:name=".AssistantService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>');
 if (!manifest.includes('com.termux.permission.RUN_COMMAND')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />');
 if (!manifest.includes('android:name="com.termux"')) {
   const query = '<package android:name="com.termux" />';

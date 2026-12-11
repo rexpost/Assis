@@ -667,3 +667,59 @@ button { transition: background-color .15s, border-color .15s, color .15s; }
 .agent-toolbar > label { display: inline-flex; gap: .4rem; align-items: center; font-weight: 600; }
 .agent-toolbar > p { flex-basis: 100%; margin: 0; font-size: .82rem; }
 .agent-toolbar .saf-actions { flex-wrap: wrap; }
+
+/* Settings navigation groups. */
+.settings-nav-group { display: flex; flex-direction: column; gap: 5px; }
+.settings-nav-group + .settings-nav-group { margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+.settings-nav-group-label { padding: 2px 11px 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--subtle, var(--muted)); text-transform: uppercase; }
+@media (max-width: 760px) {
+  .settings-nav-group { display: contents; }
+  .settings-nav-group + .settings-nav-group { margin: 0; padding: 0; border: 0; }
+  .settings-nav-group-label { display: none; }
+}
+
+/* Agent mode now lives in Settings; the chat only shows a compact status chip. */
+.agent-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.agent-chip:hover { border-color: var(--accent); }
+.agent-settings .check-setting { font-weight: 650; }
+
+/* Voice conversation. */
+.voice-chat-button { display: inline-grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--accent); }
+.voice-chat-button:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.voice-chat-button:disabled { opacity: .45; }
+.voice-chat-button.voice-chat-active { background: var(--accent-strong); border-color: var(--accent-strong); color: white; animation: voice-chat-pulse 1.4s ease-in-out infinite; }
+.voice-chat-panel { display: grid; gap: 8px; margin-block-end: 8px; }
+.voice-chat-panel .saf-actions { flex-wrap: wrap; }
+.voice-chat-status { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; }
+.voice-chat-status > span:nth-child(2) { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.voice-chat-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent-strong); animation: voice-chat-pulse 1.4s ease-in-out infinite; }
+.voice-tools { margin-block-end: 8px; font-size: 13px; }
+.voice-tools > summary { cursor: pointer; color: var(--muted); padding: 4px 2px; }
+.voice-tools[open] > summary { color: var(--text); margin-block-end: 6px; }
+@keyframes voice-chat-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .voice-chat-button.voice-chat-active, .voice-chat-dot { animation: none; } }
+@media (max-width: 760px) { .voice-chat-button { width: 44px; height: 44px; } .agent-chip { min-height: 32px; } }
+
+/* Siri-style voice assistant */
+.siri-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding: 24px 24px calc(48px + env(safe-area-inset-bottom)); background: radial-gradient(120% 80% at 50% 100%, rgba(40, 30, 90, .96), rgba(6, 6, 16, .98) 70%); color: #fff; }
+.siri-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); inset-inline-end: 16px; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; }
+.siri-text { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 18px; width: 100%; max-width: 560px; overflow-y: auto; text-align: center; }
+.siri-heard { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.siri-reply { margin: 0; font-size: 16px; line-height: 1.6; opacity: .75; overflow-wrap: anywhere; }
+.siri-label { margin: 0; font-size: 13px; letter-spacing: .02em; opacity: .7; }
+.siri-error { margin: 0; padding: 8px 12px; border-radius: 10px; background: rgba(255, 70, 70, .22); font-size: 13px; }
+.siri-orb { position: relative; width: 132px; height: 132px; border-radius: 50%; isolation: isolate; filter: blur(.4px); }
+.siri-orb i, .siri-orb b { position: absolute; border-radius: 50%; }
+.siri-orb i { inset: 0; mix-blend-mode: screen; filter: blur(10px); animation: siri-spin 6s linear infinite; }
+.siri-orb i:nth-child(1) { background: radial-gradient(circle at 30% 30%, #5ac8fa, transparent 65%); }
+.siri-orb i:nth-child(2) { background: radial-gradient(circle at 70% 35%, #bf5af2, transparent 65%); animation-duration: 8s; animation-direction: reverse; }
+.siri-orb i:nth-child(3) { background: radial-gradient(circle at 50% 75%, #ff375f, transparent 65%); animation-duration: 10s; }
+.siri-orb b { inset: 30%; background: radial-gradient(circle, rgba(255, 255, 255, .95), rgba(255, 255, 255, 0) 70%); filter: blur(4px); }
+.siri-listening { animation: siri-breathe 2.4s ease-in-out infinite; }
+.siri-speaking { animation: siri-speak .7s ease-in-out infinite; }
+.siri-thinking { animation: siri-breathe 1s ease-in-out infinite; }
+.siri-thinking i { animation-duration: 1.6s; }
+@keyframes siri-spin { to { transform: rotate(360deg); } }
+@keyframes siri-breathe { 0%, 100% { transform: scale(.92); } 50% { transform: scale(1.05); } }
+@keyframes siri-speak { 0%, 100% { transform: scale(.95); } 35% { transform: scale(1.22); } 70% { transform: scale(1.02); } }
+@media (prefers-reduced-motion: reduce) { .siri-orb, .siri-orb i { animation: none !important; } }

@@ -16,7 +16,7 @@ Phase 3 remote server ─────> agent core + providers + permission engin
 Phase 3 Android UI ────────> same shared packages + SAF/Keystore adapters
 ```
 
-`packages/core` owns domain types and session helpers. It must not import React, Tauri or provider-specific HTTP code. `packages/providers` implements the provider contract and returns normalized text/usage deltas. `packages/config` validates non-secret provider configuration. `packages/storage` defines persistence and secret-store boundaries. `packages/protocol` defines versioned messages for the future remote client.
+`packages/core` owns domain types and session helpers. It must not import React, Tauri or provider-specific HTTP code. `packages/providers` implements the provider contract and returns normalized text/usage deltas. `packages/config` validates non-secret provider configuration. `packages/storage` defines persistence and secret-store boundaries.
 
 ## Provider request lifecycle
 

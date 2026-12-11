@@ -23,7 +23,7 @@
 
 `packages/permissions/src/index.mjs` now provides a dependency-free policy kernel with path preflight checks, permission-mode evaluation, conservative command inspection, secret redaction, and a hash-chained JSONL audit log. Its direct Node test suite is `tests/security/permissions.test.mjs`.
 
-This is **not yet the native security boundary**. It is not connected to Tauri tools, does not eliminate filesystem TOCTOU races, does not persist rules, and must not be used as the sole control around file writes or process execution. See `docs/PHASE2-REPORT.md` for exact scope and limitations.
+This is **not yet the native security boundary**. It is not connected to Tauri tools, does not eliminate filesystem TOCTOU races, does not persist rules, and must not be used as the sole control around file writes or process execution.
 
 ## Phase 2 security requirements (release blockers)
 

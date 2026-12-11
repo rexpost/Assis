@@ -8,7 +8,7 @@
 
 ## Phase 2 — Local tools and safe editing
 
-**Delivery status (2026-12-08): partial / not release-ready.** A standalone policy kernel and 11 direct Node security tests are present in `packages/permissions`. Native enforcement, actual tools, agent loop, UI and end-to-end flows remain outstanding. See `docs/PHASE2-REPORT.md`.
+**Delivery status (2026-12-08): partial / not release-ready.** A standalone policy kernel and 11 direct Node security tests are present in `packages/permissions`. Native enforcement, actual tools, agent loop, UI and end-to-end flows remain outstanding.
 
 - Workspace picker and scoped file tree.
 - Read/list/glob/grep tools behind a canonical-path and symlink-aware sandbox.

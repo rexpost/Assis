@@ -108,7 +108,7 @@ export function DeviceToolsPanel({ section = 'device' }: { section?: 'device' | 
       if (epoch !== generation.current || document.visibilityState !== 'visible') throw new Error('deviceUnavailable');
       let raw = '';
       for await (const chunk of getProvider(profile.kind).streamChat({
-        profile: { ...profile, model: model ?? profile.model, maxTokens: Math.min(profile.maxTokens, 1024) },
+        profile: { ...profile, model: model ?? profile.model },
         apiKey: key ?? undefined, messages: [{ role: 'user', content: task.trim() }],
         systemPrompt: DEVICE_INTENT_SYSTEM + ' Use ' + language + ' for explanations.',
         signal: controller.signal, rejectRedirects: true,

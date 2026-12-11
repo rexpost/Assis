@@ -81,7 +81,6 @@ export async function withPublicGeminiCache({ reference, model, apiKey, confirme
         const result = await send(`models/${model}:generateContent`, 'POST', {
           cachedContent: name,
           contents: [{ role: 'user', parts: [{ text: question }] }],
-          generationConfig: { maxOutputTokens: 4096 },
         }, signal);
         const parts = result?.candidates?.[0]?.content?.parts;
         if (!Array.isArray(parts)) fail('geminiCacheFailed');

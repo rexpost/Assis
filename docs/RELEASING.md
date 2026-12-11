@@ -102,3 +102,9 @@ The current Phase 3 source ZIP has no `.git`, because the Phase 2 input containe
 # From the extracted candidate folder, using an existing clean real checkout:
 bash scripts/import-candidate.sh /absolute/path/to/real/Assis --push
 ```
+
+## CI layout
+
+- `ci.yml`: PRs and main pushes run frontend checks, the Node host suite, JVM Android policies and browser regressions. Manual dispatch with `visual_audit=true` captures the visual matrix.
+- `release.yml`: manual dispatch on main only. `verify_only=true` (default) builds and checks installers without publishing; `verify_only=false` publishes. Native lint, Rust Windows tests, signing, version checks and asset digests are kept.
+- No cleanup workflow and no `actions: write` permission; artifacts expire after two days.

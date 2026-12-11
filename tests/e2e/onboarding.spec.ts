@@ -96,7 +96,7 @@ test('settings categories preserve provider draft and hide unrelated controls', 
   await page.getByTestId('onboarding-demo').click();
   await page.locator('.topbar-settings').click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
-  await expect(dialog.locator('.settings-category-nav button')).toHaveCount(8);
+  await expect(dialog.locator('.settings-category-nav button')).toHaveCount(9);
   await dialog.getByLabel('Model name', { exact: true }).fill('draft-model');
   await dialog.getByTestId('tab-files').click();
   await expect(dialog.getByRole('button', { name: 'Export profiles and settings' })).toBeVisible();

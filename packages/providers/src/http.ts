@@ -1,4 +1,4 @@
-import { ProviderError, type ChatRequest, type ProviderProfile, type ProviderErrorCode } from '@forge-ai/core';
+import { ProviderError, type ProviderProfile, type ProviderErrorCode } from '@forge-ai/core';
 
 export function endpoint(baseUrl: string, path: string, versionPrefix = '/v1'): string {
   const base = baseUrl.trim().replace(/\/+$/, '');
@@ -123,18 +123,4 @@ export function mapFetchError(error: unknown, signal: AbortSignal): never {
     throw new ProviderError(timedOut ? 'timeout' : 'network', timedOut ? 'Request timed out' : 'Request cancelled');
   }
   throw new ProviderError('network', error instanceof Error ? error.message : 'Network request failed');
-}
-
-export function makePayload(request: ChatRequest) {
-  const messages = request.systemPrompt
-    ? [{ role: 'system' as const, content: request.systemPrompt }, ...request.messages]
-    : request.messages;
-  return {
-    model: request.profile.model,
-    messages,
-    stream: true,
-    temperature: request.profile.temperature,
-    max_tokens: request.profile.maxTokens,
-    ...(request.profile.reasoningEffort ? { reasoning_effort: request.profile.reasoningEffort } : {}),
-  };
 }

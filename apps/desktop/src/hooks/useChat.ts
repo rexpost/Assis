@@ -13,7 +13,7 @@ import { loadMemoryEntries } from '../features/memory/memoryStore';
 import { relevantMemoryContext } from '../features/memory/memoryPolicy';
 import { capabilities } from '../capabilities';
 import i18n from '../i18n';
-import { agentSupported, createDesktopAgent, createDeviceAgent, DESKTOP_AGENT_SYSTEM } from '../features/agent/deviceAgent';
+import { agentSupported, type AgentExtras, createDesktopAgent, createDeviceAgent, DESKTOP_AGENT_SYSTEM, isVoiceSessionActive } from '../features/agent/deviceAgent';
 import { FOREGROUND_AGENT_SYSTEM, runForegroundAgent } from '../../../../packages/permissions/src/foreground-agent.mjs';
 
 const controllers = new Map<string, AbortController>();
@@ -133,27 +133,47 @@ export function useChat() {
           if (endpoint.username || endpoint.password || (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)))) throw new Error('deviceUnavailable');
           const key = profile.secretRef ? await secretStore.get(profile.secretRef) : null;
           if (profile.secretRef && key === null) throw new Error('secretKeyInvalidated');
-          const tools = (capabilities.isAndroid ? createDeviceAgent : createDesktopAgent)(controller.signal, active, endpoint.origin);
+          const others = settings.profiles.filter(item => item.id !== savedProfile.id && item.name.trim() && item.baseUrl);
+          const findOther = (name: string) => others.find(item => item.name.trim().toLowerCase() === name.trim().toLowerCase());
+          const extras: AgentExtras | undefined = capabilities.isAndroid && others.length ? {
+            resolve: name => { const found = findOther(name); try { return found ? { origin: new URL(found.baseUrl).origin } : null; } catch { return null; } },
+            run: async (name, task) => {
+              const found = findOther(name); if (!found) throw new Error('deviceUnavailable');
+              const origin = new URL(found.baseUrl);
+              if (origin.username || origin.password || (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)))) throw new Error('deviceUnavailable');
+              const otherKey = found.secretRef ? await secretStore.get(found.secretRef) : null;
+              if (found.secretRef && otherKey === null) throw new Error('secretKeyInvalidated');
+              let out = ''; let subUsage: TokenUsage | undefined;
+              try {
+                for await (const chunk of getProvider(found.kind).streamChat({ profile: found, apiKey: otherKey ?? undefined, messages: [{ role: 'user', content: task }], signal: controller.signal, rejectRedirects: true, systemPrompt: 'Complete the task fully and return only the result. Reply in ' + LANGUAGE_NAMES[settings.language] + ' unless the task says otherwise.' })) {
+                  if (chunk.type === 'text' && chunk.text) out += chunk.text;
+                  if (chunk.type === 'usage') subUsage = mergeUsage(subUsage, chunk.usage);
+                }
+              } finally { usage = addUsage(usage, subUsage); }
+              return out;
+            },
+          } : undefined;
+          const tools = capabilities.isAndroid ? createDeviceAgent(controller.signal, active, endpoint.origin, extras) : createDesktopAgent(controller.signal, active, endpoint.origin);
           const result = await runForegroundAgent({
             prompt: normalized, signal: controller.signal, ...tools, onResult: append,
             request: async messages => {
               controller.signal.throwIfAborted();
-              if (!active() || document.visibilityState !== 'visible' || !document.hasFocus()) throw new Error('deviceUnavailable');
+              if (!active() || (!isVoiceSessionActive() && (document.visibilityState !== 'visible' || !document.hasFocus()))) throw new Error('deviceUnavailable');
               const spent = currentUsage.tokens + (usage?.totalTokens ?? ((usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0)));
               const cost = currentUsage.cost + (usage?.cost ?? 0);
-              const remaining = policy.hardStop && policy.sessionTokenBudget ? policy.sessionTokenBudget - spent : 4096;
+              const remaining = policy.hardStop && policy.sessionTokenBudget ? policy.sessionTokenBudget - spent : profile.maxTokens;
               if (remaining <= 0 || (policy.hardStop && policy.sessionCostBudget && cost >= policy.sessionCostBudget)) throw new Error('agentBudget');
               let raw = '';
               let stepUsage: TokenUsage | undefined;
               try {
                 for await (const chunk of getProvider(profile.kind).streamChat({
-                  profile: { ...profile, maxTokens: Math.min(profile.maxTokens, 4096, remaining) }, apiKey: key ?? undefined,
+                  profile: { ...profile, maxTokens: Math.min(profile.maxTokens, remaining) }, apiKey: key ?? undefined,
                   messages, signal: controller.signal, rejectRedirects: true,
-                  systemPrompt: (capabilities.isAndroid ? FOREGROUND_AGENT_SYSTEM : DESKTOP_AGENT_SYSTEM) + ' Use ' + LANGUAGE_NAMES[settings.language] + ' for user-facing final text.',
+                  systemPrompt: (capabilities.isAndroid ? FOREGROUND_AGENT_SYSTEM : DESKTOP_AGENT_SYSTEM) + (extras ? ' Delegate models: ' + others.map(item => item.name.trim()).join(', ') + '.' : '') + ' Use ' + LANGUAGE_NAMES[settings.language] + ' for user-facing final text.' + (isVoiceSessionActive() ? ' This is a live voice conversation: the final text is read aloud, so keep it short, natural and spoken, with no Markdown, lists or symbols.' : ''),
                 })) {
                   if (chunk.type === 'text' && chunk.text) raw += chunk.text;
                   if (chunk.type === 'usage') stepUsage = mergeUsage(stepUsage, chunk.usage);
-                  if (new TextEncoder().encode(raw).length > 65536) throw new Error('AGENT_INVALID_RESPONSE');
+                  if (new TextEncoder().encode(raw).length > 1310720) throw new Error('AGENT_INVALID_RESPONSE');
                 }
               } finally {
                 usage = addUsage(usage, stepUsage);
@@ -175,7 +195,7 @@ export function useChat() {
       if (policy.summaryEnabled && policy.summaryModel?.trim()) {
         summaryProfile = settings.profiles.find(item => item.id === policy.summaryProfileId) ?? savedProfile;
         summaryKey = summaryProfile.secretRef ? (await secretStore.get(summaryProfile.secretRef)) ?? undefined : undefined;
-        const windowMessages = Math.min(200, Math.max(6, policy.windowMessages || 40));
+        const windowMessages = Math.max(6, policy.windowMessages || 40);
         const cutoff = Math.max(0, contextSession.messages.length - windowMessages);
         const alreadySummarized = Math.min(cutoff, contextSession.summaryMessageCount ?? 0);
         const oldMessages = contextSession.messages.slice(alreadySummarized, cutoff).filter(message => message.status !== 'error' && message.role !== 'system');
@@ -192,7 +212,7 @@ export function useChat() {
             if (result.content && !controller.signal.aborted) {
               useAppStore.getState().updateSession(session.id, current => ({
                 ...current,
-                summary: result.content.slice(0, Math.min(12000, Math.max(256, (policy.maxSummaryTokens || 256) * 4))),
+                summary: result.content.slice(0, Math.max(256, (policy.maxSummaryTokens || 256) * 4)),
                 summaryMessageCount: cutoff,
                 summaryUsage: addUsage(current.summaryUsage, result.usage),
               }));
@@ -215,7 +235,7 @@ export function useChat() {
       const replyLanguage = useAppStore.getState().settings.replyInUiLanguage
         ? `Respond in ${LANGUAGE_NAMES[language]} unless the user explicitly requests another language.`
         : '';
-      const windowMessages = Math.min(200, Math.max(6, policy.windowMessages || 40));
+      const windowMessages = Math.max(6, policy.windowMessages || 40);
       const start = policy.summaryEnabled && contextSession.summary ? Math.max(contextSession.summaryMessageCount ?? 0, contextSession.messages.length - windowMessages) : 0;
       const messages = contextSession.messages.slice(start)
         .filter((message) => message.role !== 'system' && message.status !== 'error')

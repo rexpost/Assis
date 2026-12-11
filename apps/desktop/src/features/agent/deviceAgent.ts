@@ -1,17 +1,32 @@
+import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from '../../i18n';
 import { safDisplay, safWorkspace, type FolderState } from '../workspace/safWorkspace';
 import { capabilities } from '../../capabilities';
+import { codeWorkspace } from '../workspace/codeWorkspace';
+import { github } from '../github/githubClient';
 import type { ForegroundAction, ForegroundResult } from '../../../../../packages/permissions/src/foreground-agent.mjs';
 
 type Contact = { name: string; number: string };
+type Entry = { name: string; numbers: string[] };
 type Root = { name: string | null };
 const call = <T,>(action: string, payload: Record<string, unknown> = {}) => invoke<T>('device_tool', { action, payload });
 const t = (key: string) => i18n.t(key);
 const show = (value: unknown) => safDisplay(JSON.stringify(value, null, 2));
 const digest = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('');
-export const readAgentMode = () => { try { return localStorage.getItem('forge.foreground-agent') === '1'; } catch { return false; } };
+export const readAgentMode = () => { try { const stored = localStorage.getItem('forge.foreground-agent'); return stored === null ? capabilities.isAndroid : stored === '1'; } catch { return capabilities.isAndroid; } };
+// While the Siri-style voice session runs, the app may be in the background; contact/call/SMS tools must keep working.
+let voiceSessionActive = false;
+export const setVoiceSessionActive = (value: boolean) => { voiceSessionActive = value; };
+export const isVoiceSessionActive = () => voiceSessionActive;
 export const saveAgentMode = (value: boolean) => { try { localStorage.setItem('forge.foreground-agent', value ? '1' : '0'); } catch { /* Preference only. */ } };
+// Agent mode is configured in Settings but consumed by the chat, so both read one shared value.
+let agentModeValue = readAgentMode();
+const agentModeListeners = new Set<() => void>();
+const subscribeAgentMode = (listener: () => void) => { agentModeListeners.add(listener); return () => { agentModeListeners.delete(listener); }; };
+const getAgentMode = () => agentModeValue;
+export const setAgentMode = (value: boolean) => { agentModeValue = value; saveAgentMode(value); agentModeListeners.forEach(listener => listener()); };
+export const useAgentMode = () => useSyncExternalStore(subscribeAgentMode, getAgentMode, getAgentMode);
 export async function enableDevice() {
   const state = await call<{ enabled: boolean }>('status');
   if (state.enabled) return true;
@@ -76,12 +91,16 @@ export function createDesktopAgent(signal: AbortSignal, active: () => boolean, e
   };
   return { approve, execute };
 }
-export function createDeviceAgent(signal: AbortSignal, active: () => boolean, endpoint: string) {
+/** Other registered models the agent may hand independent sub-tasks to. */
+export type AgentExtras = { resolve: (name: string) => { origin: string } | null; run: (name: string, task: string) => Promise<string> };
+const isGithub = (tool: string) => tool.startsWith('gh_');
+const clip = (value: string, limit = 200000) => new TextEncoder().encode(value).length > limit ? { text: new TextDecoder().decode(new TextEncoder().encode(value).slice(0, limit)).replace(/\uFFFD$/u, ''), truncated: true } : { text: value, truncated: false };
+export function createDeviceAgent(signal: AbortSignal, active: () => boolean, endpoint: string, extras?: AgentExtras) {
   const observed = new Map<string, { hash: string; text: string }>();
   let rootName: string | null = null;
   const check = () => {
     signal.throwIfAborted();
-    if (!active() || document.visibilityState !== 'visible' || !document.hasFocus()) throw new Error('deviceUnavailable');
+    if (!active() || (!voiceSessionActive && (document.visibilityState !== 'visible' || !document.hasFocus()))) throw new Error('deviceUnavailable');
   };
   const confirm = (message: string) => { check(); const answer = window.confirm(message); check(); return answer; };
   const requireReview = (message: string) => { if (!confirm(message)) throw new Error('agentDenied'); };
@@ -92,9 +111,28 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
     rootName = current.name;
     return current.name;
   };
-  const fileTool = (action: ForegroundAction) => ['list', 'read', 'create', 'mkdir', 'copy', 'move', 'delete', 'edit', 'find_files'].includes(action.tool);
+  /** A number is used as given; a name must resolve to exactly one contact with one number, otherwise the model gets the choices. */
+  const resolveTarget = async (action: { query?: string; number?: string }): Promise<{ ok: true; name: string; number: string } | { ok: false; model: string }> => {
+    if (action.number) return { ok: true, name: action.number, number: action.number };
+    const { items } = await call<{ items: Entry[] }>('contactsFind', { query: action.query ?? '' });
+    if (!items.length) return { ok: false, model: 'No matching contact.' };
+    if (items.length > 1 || items[0]!.numbers.length > 1) return { ok: false, model: 'Several matches, ask the user which one: ' + JSON.stringify(items.map(item => [item.name, ...item.numbers])) };
+    return { ok: true, name: items[0]!.name, number: items[0]!.numbers[0]! };
+  };
+  const fileTool = (action: ForegroundAction) => ['list', 'read', 'create', 'mkdir', 'copy', 'move', 'delete', 'edit', 'find_files', 'ws_import', 'ws_export'].includes(action.tool);
   const approve = async (action: ForegroundAction) => {
     check();
+    if (['contacts', 'call', 'sms', 'end_call'].includes(action.tool)) return true; // The user's own request is the approval.
+    if (action.tool.startsWith('ws_') && !fileTool(action)) return true; // Private virtual workspace, no device effect.
+    if (isGithub(action.tool)) {
+      const { repo } = action as { repo: string };
+      if (!github.allowed(repo)) { window.alert(`${t('githubRepoNotAllowed')} ${safDisplay(repo)}`); return false; }
+      return action.tool === 'gh_commit' || action.tool === 'gh_pr' ? confirm(`${t('agentReview')}\n${show(action)}`) : true;
+    }
+    if (action.tool === 'delegate') {
+      const target = extras?.resolve(action.model);
+      return Boolean(target) && confirm(`${t('agentDelegateReview')}\n${safDisplay(action.model)} → ${target!.origin}\n${safDisplay(action.task.slice(0, 1500))}`);
+    }
     // Native operations are not invoked by model output before an explicit review.
     if (!fileTool(action) && !confirm(`${t('agentReview')}\n${show(action)}`)) return false;
     await ensure();
@@ -155,22 +193,64 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
       } finally { await safWorkspace.cancelCopy().catch(() => undefined); }
       observed.delete(action.path);
       return { ...success(action), terminal: true }; // picker revokes device foreground authorization
-    } else if (action.tool === 'contacts' || action.tool === 'call') {
-      const result = await call<{ items: Contact[]; limited: boolean }>('searchContacts', { query: action.query }); check();
-      if (!result.items.length) return { local: t('deviceNoContacts'), model: '', terminal: true };
-      if (action.tool === 'contacts' || result.items.length !== 1 || result.limited) {
-        window.alert(`${result.limited ? t('deviceLimited') + '\n' : ''}${result.items.map(item => `${safDisplay(item.name)}  ${safDisplay(item.number)}`).join('\n')}`);
-        return { local: t(action.tool === 'call' ? 'agentContactAmbiguous' : 'agentContactsLocal'), model: '', terminal: true };
+    } else if (action.tool.startsWith('ws_') && !fileTool(action)) {
+      const missing = (): ForegroundResult => ({ local: '', model: 'Not found.' });
+      if (action.tool === 'ws_write') { codeWorkspace.write(action.path, action.text); return { local: `${t('agentCompleted')} ${safDisplay(action.path)}`, model: 'Written.' }; }
+      if (action.tool === 'ws_read') { const text = codeWorkspace.read(action.path); return text === undefined ? missing() : { local: '', model: text }; }
+      if (action.tool === 'ws_list') return { local: '', model: JSON.stringify({ items: codeWorkspace.list(action.path) }) };
+      if (action.tool === 'ws_delete') return codeWorkspace.remove(action.path) ? { local: `${t('agentCompleted')} ${safDisplay(action.path)}`, model: 'Deleted.' } : missing();
+      if (action.tool === 'ws_move') return codeWorkspace.move(action.source, action.destination) ? { local: `${t('agentCompleted')} ${safDisplay(action.destination)}`, model: 'Moved.' } : { local: '', model: 'Source missing or destination exists.' };
+    } else if (action.tool === 'ws_import') {
+      const result = await call<{ text: string }>('fileRead', { path: action.source }); check();
+      codeWorkspace.write(action.destination, result.text);
+      return { local: `${t('agentCompleted')} ${safDisplay(action.destination)}`, model: 'Imported.' };
+    } else if (action.tool === 'ws_export') {
+      const text = codeWorkspace.read(action.source);
+      if (text === undefined) return { local: '', model: 'Not found.' };
+      await call('fileCreate', { name: action.destination, text }); check();
+      return { local: `${t('agentCompleted')} ${safDisplay(action.destination)}`, model: 'Exported.' };
+    } else if (action.tool === 'gh_list') {
+      const result = await github.list(action.repo, action.path ?? '.', action.ref, signal); check();
+      const items = result.items.slice(0, 1500);
+      return { local: '', model: JSON.stringify({ ref: result.ref, items, truncated: result.truncated || items.length < result.items.length }) };
+    } else if (action.tool === 'gh_read') {
+      try { const { text, truncated } = clip(await github.read(action.repo, action.path, action.ref, signal)); check(); return { local: '', model: truncated ? text + '\n[truncated]' : text }; }
+      catch (error) { if ((error as { status?: number }).status === 404) return { local: '', model: 'Not found.' }; throw error; }
+    } else if (action.tool === 'gh_pull') {
+      const listing = await github.list(action.repo, action.path ?? '.', action.ref, signal); check();
+      let copied = 0, skipped = 0;
+      for (const item of listing.items.filter(entry => !entry.folder)) {
+        if (copied >= 300) { skipped++; continue; }
+        const text = await github.read(action.repo, item.path, listing.ref, signal); check();
+        if (/[\0\uFFFD]/u.test(text)) { skipped++; continue; }
+        codeWorkspace.write(item.path, text); copied++;
       }
-      const contact = result.items[0]!;
-      requireReview(`${t('deviceDirectPrepareReview')}\n${safDisplay(contact.name)}\n${safDisplay(contact.number)}`);
-      await call('setDirectEnabled', { enabled: true });
-      try {
-        const review = await call<Contact & {ticket: string}>('prepareDirectCall', contact);
-        requireReview(`${t('deviceDirectConfirmReview')}\n${safDisplay(review.name)}\n${safDisplay(review.number)}`);
-        await call('confirmDirectCall', { ticket: review.ticket });
-      } finally { await call('cancelDirectCall').catch(() => undefined); await call('setDirectEnabled', { enabled: false }).catch(() => undefined); }
-      return { local: t('agentCallDispatched'), model: '', terminal: true };
+      return { local: `${t('agentCompleted')} ${safDisplay(action.repo)} (${copied})`, model: `Pulled ${copied} files into the workspace, skipped ${skipped}.` };
+    } else if (action.tool === 'gh_commit') {
+      const put = (action.paths ?? []).map(path => ({ path, text: codeWorkspace.read(path) }));
+      const lost = put.filter(file => file.text === undefined).map(file => file.path);
+      if (lost.length) return { local: '', model: 'Not in workspace: ' + lost.join(', ') };
+      const sha = await github.commit(action.repo, action.branch, action.message, put as { path: string; text: string }[], action.delete ?? [], signal); check();
+      return { local: `${t('githubCommitted')} ${safDisplay(action.repo)}@${safDisplay(action.branch)} ${sha.slice(0, 7)}`, model: `Committed ${sha.slice(0, 7)} and pushed to ${action.branch}.` };
+    } else if (action.tool === 'gh_pr') {
+      const pr = await github.pullRequest(action.repo, action.head, action.base, action.title, action.body, signal); check();
+      return { local: `${t('githubPrOpened')} ${pr.html_url}`, model: `Pull request #${pr.number} opened: ${pr.html_url}` };
+    } else if (action.tool === 'delegate') {
+      if (!extras) throw new Error('deviceUnavailable');
+      const answer = await extras.run(action.model, action.task); check();
+      return { local: `${t('agentCompleted')} ${safDisplay(action.model)}`, model: clip(answer, 100000).text };
+    } else if (action.tool === 'contacts') {
+      const result = await call<{ items: Entry[] }>('contactsFind', { query: action.query }); check();
+      return { local: result.items.length ? '' : t('deviceNoContacts'), model: result.items.length ? JSON.stringify(result.items.map(item => [item.name, ...item.numbers])) : 'No matching contact.' };
+    } else if (action.tool === 'call' || action.tool === 'sms') {
+      const target = await resolveTarget(action); check();
+      if (!target.ok) return { local: '', model: target.model };
+      if (action.tool === 'call') {
+        await call('assistantCall', { number: target.number });
+        return { local: `${t('agentCallDispatched')} ${safDisplay(target.name)}`.trim(), model: 'Call started.', terminal: true };
+      }
+      await call('assistantSms', { number: target.number, text: (action as { text: string }).text });
+      return { local: `${t('agentSmsSent')} ${safDisplay(target.name)}`.trim(), model: 'SMS sent.' };
     } else if (action.tool === 'find_files') {
       const result = await call<{ items: { path: string; folder: boolean }[]; truncated: boolean }>('fileSearch', { query: action.query }); check();
       const encoded = JSON.stringify(result);
@@ -211,11 +291,7 @@ if (action.tool !== 'update_contact') throw new Error('agentUnsupportedAction');
       await call('addContact', { name: action.name, number: action.number });
       return { local: t('agentContactEditor'), model: '', terminal: true };
     } else if (action.tool === 'end_call') {
-      const permission = await call<{ granted: boolean }>('requestEndCallPermission');
-      if (!permission.granted) throw new Error('devicePermissionDenied');
-      await ensure();
-      requireReview(t('agentEndCallReview'));
-      const result = await call<{ ended: boolean }>('endCall');
+      const result = await call<{ ended: boolean }>('assistantEndCall');
       return { local: t(result.ended ? 'agentCallEnded' : 'agentCallNotEnded'), model: '', terminal: true };
     } else throw new Error('deviceUnavailable');
     return success(action);

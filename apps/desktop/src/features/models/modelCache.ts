@@ -12,7 +12,7 @@ export class ModelCache {
     return entry.models;
   }
   set(profile: ProviderProfile, models: ModelInfo[]) {
-    const unique = [...new Map(models.slice(0, 10000).map(model => [model.id, model])).values()].slice(0, 2000);
+    const unique = [...new Map(models.map(model => [model.id, model])).values()];
     this.entries.delete(profile.id);
     this.entries.set(profile.id, { signature: signature(profile), expires: this.now() + MODEL_TTL_MS, models: unique });
     while (this.entries.size > 12) { const key = this.entries.keys().next().value; if (key !== undefined) this.entries.delete(key); }

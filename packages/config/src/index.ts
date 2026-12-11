@@ -10,7 +10,7 @@ export const providerProfileSchema = z.object({
   secretRef: z.string().optional(),
   customHeaders: z.record(z.string(), z.string()).default({}),
   temperature: z.number().min(0).max(2).default(0.7),
-  maxTokens: z.number().int().min(1).max(200000).default(4096),
+  maxTokens: z.number().int().min(1).default(4096),
   reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
   timeoutMs: z.number().int().min(1000).max(600000).default(120000),
 });

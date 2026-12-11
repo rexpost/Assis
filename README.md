@@ -1,174 +1,86 @@
 # ForgeAI
 
-**A local-first, open-source AI coding workspace.** Bring your own provider, model and API key. Chat first; safely review real workspace changes before any agent tool is enabled.
+**English** · [فارسی](./README.fa.md) · [العربية](./README.ar.md)
 
-[MIT License](./LICENSE) · TypeScript · Tauri 2 · React
+**An open-source, local-first AI assistant and coding agent for Android and Windows.** Bring your own provider, model and API key. Chat, talk to it by voice, let it manage files on your phone, write code in its own workspace and push that code to your GitHub repositories, all with explicit approval for every sensitive action.
 
-> **Status:** Phase 1 verification is incomplete. A partial Phase 2 security-policy kernel is included, but no real workspace write, shell, Git-mutation or agent execution capability is enabled. See `docs/PHASE1-VERIFICATION.md` and `docs/PHASE2-REPORT.md`.
+[MIT License](./LICENSE) · TypeScript · React · Tauri 2 · Kotlin (Android plugins)
+
+> **Status:** active development. The Android agent, voice assistant, SAF file tools and secure storage have been tested on device. The code workspace, GitHub tools, multi-model delegation and the quick-settings overlay are new and have been verified by unit/parser tests only; build them with CI and try them on a test repository first.
 
 ## Install
 
-1. Open this repository's [**Releases**](../../releases) page and download the latest Windows `.exe` installer or Android `.apk`.
-2. On Windows, run the `.exe` and follow the installer. On Android, allow **Install unknown apps** for the browser or file manager you used, then open the downloaded `.apk` and confirm installation.
+1. Open this repository's [**Releases**](../../releases) page and download the Windows `.exe` installer or the Android `.apk`.
+2. Windows: run the installer. Android: allow **Install unknown apps** for your browser or file manager, open the `.apk` and confirm.
 
-GitHub Actions builds these installers. End users do not need Rust, Visual Studio, Gradle or Android Studio to install ForgeAI.
+Installers are built by GitHub Actions; you do not need Rust, Visual Studio, Gradle or Android Studio. Without Android signing secrets the release contains a `debug-signed` APK; a Play Store `.aab` is only produced when all signing secrets are set.
 
-If Android release-signing secrets are not configured, Releases contain an installable **debug-signed APK** (clearly named `debug-signed`). A Play Store `.aab` is produced only when all Android signing secrets are configured.
+## What it does
 
-### نصب (فارسی)
+### Chat and models
+- OpenAI-compatible, Anthropic, Google Gemini and Ollama endpoints; presets for OpenAI, OpenRouter, Anthropic, Gemini, Ollama and any custom OpenAI-compatible URL.
+- Streaming, cancellation, timeouts, token/cost usage, per-session token and cost budgets with an optional hard stop.
+- Multiple provider profiles, model discovery, connection tests, per-session model override.
+- Sessions with search, rename, pin, delete and Markdown/JSON export; attachments (text, Office, PDF, images with vision models); a small memory store.
+- Encrypted settings backup, API keys kept in the OS credential store (desktop) or the Android Keystore (phone).
 
-۱. وارد صفحه [**Releases**](../../releases) همین مخزن شوید و فایل نصب ویندوز با پسوند `.exe` یا فایل اندروید با پسوند `.apk` را دریافت کنید.
+### Assistant on your phone (Android)
+- **Agent mode:** the model proposes one action at a time as strict JSON; the app validates it and asks you before anything risky. Tools: list/read/create/copy/move/delete/edit files in a folder you choose (Storage Access Framework), find files, contacts, calls, SMS, open apps, dial.
+- **Voice (Siri-style):** a foreground service listens, the model answers and the reply is spoken, also while another app is in front.
+- **Quick-settings tile:** pull down the status bar and tap the ForgeAI tile. A chat-and-voice sheet opens **over whatever app you are in**, without switching away. Type or tap the mic; the request goes to the same agent as the in-app chat and the answer appears in the sheet (and is spoken for voice). Add the tile from **Settings → Agent → Add assistant to quick settings** (Android 13+ shows a system prompt; older versions use the quick-settings editor).
 
-۲. در ویندوز فایل `.exe` را اجرا و مراحل نصب را دنبال کنید. در اندروید، برای مرورگر یا فایل‌منیجری که فایل را دریافت کرده‌اید مجوز **Install unknown apps / نصب برنامه‌های ناشناس** را فعال کنید؛ سپس فایل `.apk` را باز کرده و نصب را تأیید کنید.
+### Code workspace and GitHub
+- **Private code workspace:** the model creates, reads, edits, moves and deletes files and folders in a virtual project tree (`ws_*` tools) and organizes it by itself. No approval is needed because it never touches the phone or the network. `ws_import` / `ws_export` move files between the workspace and the phone folder you selected.
+- **GitHub:** register a personal access token (scope `repo`) and a list of allowed repositories in **Settings → Agent → GitHub account**. The model can list and read repository files, pull them into the workspace, **commit and push** workspace files (one commit through the Git data API; the branch is created if missing) and **open pull requests**. Only the repositories you listed are reachable. Commits and pull requests ask for your approval; the token stays in secure storage, never in settings or chats.
+- Code is committed by workspace path, so the model does not resend what it already wrote (no wasted tokens).
 
-فایل‌های نصب توسط GitHub Actions ساخته می‌شوند؛ برای نصب ForgeAI نیازی به Rust، Visual Studio، Gradle یا Android Studio ندارید.
+### Several models, one job
+If you registered more than one provider profile, the agent can hand independent sub-tasks to another model (`delegate`). You approve each hand-off and see which endpoint receives the task; token usage of the sub-agent is added to the session.
 
-اگر کلیدهای امضای اندروید در مخزن GitHub تنظیم نشده باشند، نسخه قابل نصب اندروید با نام مشخص `debug-signed.apk` منتشر می‌شود. فایل `.aab` مخصوص انتشار در Google Play فقط در صورت تنظیم همه کلیدهای امضا ساخته می‌شود.
+### Limits
+Nothing is capped that the safety design does not require: up to 60 agent steps per command (30 by default), output per step limited only by the profile's `maxTokens`, and large replies/writes (up to 1 MB) for code.
 
-## What is included now
+## Quick start (development)
 
-- Cross-platform desktop shell built with Tauri 2, React and TypeScript.
-- Shared TypeScript domain and provider packages.
-- OpenAI-compatible Chat Completions, Anthropic Messages, Gemini streaming and Ollama-compatible endpoints.
-- SSE streaming, cancellation, timeout handling and normalized token usage.
-- Provider profiles, custom headers, model discovery and connection tests.
-- OS credential storage for API keys in native desktop builds; volatile-only secrets in browser preview and Android mobile builds.
-- Multiple chat sessions, search, rename, pin, delete and Markdown/JSON export.
-- English and Persian locale resources, runtime language switching and an RTL foundation.
-- Simulated permission/diff demo that never changes real files.
-- Partial standalone permission-policy kernel in `packages/permissions` (not wired to native execution).
-- One-shot CLI command using `APP_API_KEY`, `APP_BASE_URL`, `APP_MODEL` and `APP_PROVIDER`.
-
-## Screenshots
-
-The Phase 1 interface is still being validated across desktop and phone-sized layouts. Product screenshots will be added to `docs/screenshots/` after native builds are available; the onboarding demo can be used to explore the simulated agent flow in the meantime.
-
-## Quick start
-
-### Requirements
-
-- Node.js 22+
-- npm 10+
-- For native desktop builds: Rust stable and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/)
-
-### Install and run
+Requirements: Node.js 22+, npm 10+; for native builds Rust stable and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 npm install
-npm run dev
+npm run dev                          # Tauri desktop app
+npm run dev:web -w @forge-ai/desktop # browser preview (keys in memory only)
+npm run check                        # i18n, lint, typecheck, unit tests, build
+npm run test:host                    # security, Android preparation, release, voice tests
+npm run test:e2e                     # Playwright
 ```
 
-This launches the Tauri desktop development app. To work on the React UI in a browser without compiling Rust:
-
-```bash
-npm run dev:web -w @forge-ai/desktop
-```
-
-Browser preview is not a secure production environment: API keys are held in memory only. Use the native desktop app to store credentials in the operating system credential service.
-
-### Build
-
-```bash
-npm run check
-npm run build:desktop
-```
-
-`npm run build` builds the frontend. `npm run build:desktop` invokes the Tauri bundler for the current host platform. Cross-platform Windows and Android packaging is performed by the manually dispatched Release workflow. Build-only verification is the default; see [Releasing](./docs/RELEASING.md).
-
-## Configure a provider
-
-Open **Settings → Add provider**, choose a preset, enter your API key, then use **Fetch models** or **Test connection**. Provider keys are not written into the ordinary settings file or chat exports.
-
-| Preset | Protocol | Default endpoint |
-|---|---|---|
-| OpenAI | OpenAI-compatible Chat Completions | `https://api.openai.com/v1` |
-| OpenRouter | OpenAI-compatible Chat Completions | `https://openrouter.ai/api/v1` |
-| Anthropic | Messages API | `https://api.anthropic.com` |
-| Google Gemini | Gemini generate-content streaming | `https://generativelanguage.googleapis.com` |
-| Ollama | OpenAI-compatible endpoint | `http://localhost:11434/v1` |
-| Custom | OpenAI-compatible Chat Completions | User supplied |
-
-Native Tauri builds use the Rust-backed HTTP client for provider requests, avoiding WebView CORS restrictions. Browser preview still uses browser fetch and may require CORS. HTTPS provider endpoints are supported; unencrypted HTTP is limited to loopback local-model endpoints. Custom headers are for non-secret metadata only; authentication secrets belong in the API key field. Do not expose a provider endpoint or API key on an untrusted network.
+Android builds run in CI (`.github/workflows`): the workflow prepares the generated Tauri Android project with `scripts/configure-android-project.mjs`, which copies the Kotlin plugins and patches the manifest (permissions, voice service, quick-settings tile and overlay activity).
 
 ### CLI
-
-Set environment variables and pass a one-shot prompt:
-
 ```bash
-export APP_PROVIDER=openai-compatible
-export APP_BASE_URL=https://api.openai.com/v1
-export APP_MODEL=gpt-4.1-mini
-export APP_API_KEY=your-key
+export APP_PROVIDER=openai-compatible APP_BASE_URL=https://api.openai.com/v1 APP_MODEL=gpt-4.1-mini APP_API_KEY=your-key
 npm run app -- "Summarize this repository"
 ```
-
-You can also put non-secret defaults in `forge-ai.config.json` in the current directory, or set `APP_CONFIG_FILE` to its path (the desktop app reads this file at startup too):
-
-```json
-{
-  "provider": "openai-compatible",
-  "baseUrl": "https://api.openai.com/v1",
-  "model": "gpt-4.1-mini",
-  "temperature": 0.3,
-  "maxTokens": 4096,
-  "timeoutMs": 120000,
-  "customHeaders": {}
-}
-```
-
-Do not put API keys in this file. `APP_API_KEY` takes precedence and is read from the process environment; the desktop app imports it directly into the OS credential store without returning the secret to the webview. Optional environment overrides include `APP_TEMPERATURE`, `APP_MAX_TOKENS` and `APP_TIMEOUT_MS`. The desktop app and CLI also accept `APP_CONFIG_FILE` to select the non-secret JSON config file.
-
-## Run modes and roadmap
-
-| Mode | Phase 1 | Planned capability |
-|---|---|---|
-| Chat-only | Available | No workspace tools |
-| Local | Disabled | Device-local tools behind the permission engine (Phase 2); Android SAF/Termux bridge later |
-| Remote | Disabled | Token-paired WebSocket client/server (Phase 3) |
-
-See [ROADMAP](./docs/ROADMAP.md) for phase details, the [Phase 1 report](./docs/PHASE1_REPORT.md) for verification status, and [DECISIONS](./docs/DECISIONS.md) for the architecture rationale, including the Android Tauri 2 decision.
-
-## Architecture
-
-- `packages/core`: framework-independent session and domain types.
-- `packages/providers`: provider protocols, SSE decoding and normalized streaming.
-- `packages/config`: provider presets, validation and environment config helpers.
-- `packages/storage`: non-secret settings/session persistence and secret-store interface.
-- `packages/protocol`: versioned future remote-client messages.
-- `packages/i18n`: locale JSON resources.
-- `apps/desktop`: React/Tauri desktop application.
-- `apps/cli`: one-shot CLI.
-
-Read [ARCHITECTURE](./docs/ARCHITECTURE.md), [SECURITY](./docs/SECURITY.md), [provider setup](./docs/PROVIDERS.md), [remote-mode design](./docs/REMOTE_MODE.md) and the [FAQ](./docs/FAQ.md) before extending the product.
+Non-secret defaults can live in `forge-ai.config.json` (or `APP_CONFIG_FILE`). Never put keys in that file.
 
 ## Security model
+- A model reply is **data, never authority**. Every proposal is parsed against a strict schema (`packages/permissions/src/foreground-agent.mjs`): exact keys, contained relative paths, size limits, no shell.
+- Reads of your files and writes to the phone, contacts, calls, SMS, GitHub commits/PRs and hand-offs to other models require explicit approval or are limited to what you configured.
+- File edits are hash-checked, staged through a SAF picker and recoverable; every action is audited.
+- Provider requests use the Rust HTTP client; HTTPS only (HTTP only for loopback). Secrets never enter settings JSON, sessions, logs or exports.
+- File contents, web pages and repository text are untrusted input and cannot change permissions.
+- Not an OS sandbox. Report vulnerabilities privately.
 
-Android is currently chat-only. Workspace tools and the agent are not enabled on mobile. Android API keys are memory-only in this build; Android Keystore integration is not yet included. The project is designed around explicit user authority. Phase 1 has no real file or command tools. Phase 2 must ship canonical workspace containment, symlink checks, approval-gated diffs, command restrictions, snapshots and audit events before any write/command capability is enabled. Files and web content will be treated as untrusted input. Remote mode will require authenticated pairing and server-side authorization.
+## Architecture
+- `packages/core` framework-independent types · `providers` wire formats and streaming · `config` presets · `storage` settings and secret store · `permissions` policy kernel and the agent protocol · `protocol` future remote messages · `i18n` locale files.
+- `apps/desktop` React UI plus Tauri (`src-tauri`: Rust commands, `android-device`/`android-secure-store` Kotlin plugins) · `apps/cli` one-shot CLI.
+- Agent flow: chat → `runForegroundAgent` (parse → approve → execute → result) → tools in `features/agent/deviceAgent.ts`, `features/workspace`, `features/github`.
+- Quick-settings flow: `AssistantTile` → `OverlayActivity` → `OverlayBridge` queue → `useOverlayBridge` in the WebView → the same agent → reply back to the sheet. A silent foreground service keeps the app process alive while another app is in front.
 
-Read the full [security model](./docs/SECURITY.md), [Phase 1 verification](./docs/PHASE1-VERIFICATION.md) and [Phase 2 delivery report](./docs/PHASE2-REPORT.md). The current policy kernel is not an OS sandbox and does not make Phase 2 release-ready. Report vulnerabilities privately to the maintainers rather than opening a public issue with an exploit.
-
-## Quality checks
-
-See [Phase 3 verification](./docs/PHASE3-REPORT.md) for the latest results and remaining native/device checks. The host suite includes security, encrypted backup, Android preparation, release transaction, locale and voice tests.
-
-```bash
-npm run i18n:check
-npm run test:host
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm run test:e2e
-# Optional full screenshot matrix:
-npm run test:visual
-```
-
-CI runs the locale check, TypeScript checks, unit tests and frontend build. Native Tauri builds require the platform toolchains and are run on matching OS runners.
-
-## Internationalization
-
-English (`en`) and Persian (`fa`) are the Phase 1 locales. Persian enables RTL layout and uses Vazirmatn. Code blocks, commands, URLs and diffs remain LTR. See [CONTRIBUTING](./CONTRIBUTING.md) for the translation workflow and required checks. The remaining requested launch languages are scheduled for Phase 4.
+## Languages
+English, Persian, Arabic, Turkish, Russian, Chinese (Simplified), Spanish, French, German, Hindi, Urdu and Brazilian Portuguese. English and Persian are reviewed; the rest are machine-translated and need human review. RTL is supported; code, paths and diffs stay LTR. `npm run i18n:check` enforces identical keys and placeholders.
 
 ## Contributing
+Issues and pull requests are welcome. Keep `packages/core` framework-independent, add tests for provider and security behavior, never persist secrets in ordinary state, and add every user-visible string to all locales. See [AGENTS.md](./AGENTS.md) and [CONTRIBUTING](./CONTRIBUTING.md).
 
-Issues and pull requests are welcome. Keep the shared core framework-independent, add tests for provider and security behavior, and never persist secrets in ordinary app state. See [CONTRIBUTING](./CONTRIBUTING.md).
+## License
+MIT, see [LICENSE](./LICENSE).

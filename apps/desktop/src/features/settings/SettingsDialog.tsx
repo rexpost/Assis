@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, RefreshCw, Cpu, Code2, ShieldCheck, Mic, FolderOpen, Brain, Palette, SlidersHorizontal } from 'lucide-react';
+import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, RefreshCw, Cpu, Code2, ShieldCheck, Mic, FolderOpen, Brain, Palette, SlidersHorizontal, MessagesSquare, Bot } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
@@ -9,6 +9,8 @@ import { secretStore, androidSecretAuthentication } from '../../services';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
 import { DeviceToolsPanel } from '../device/DeviceToolsPanel';
+import { AgentSettingsPanel } from '../agent/AgentSettingsPanel';
+import { agentSupported } from '../agent/deviceAgent';
 import { SafWorkspacePanel } from '../workspace/SafWorkspacePanel';
 import { DesktopWorkspacePanel } from '../workspace/DesktopWorkspacePanel';
 import { RemoteWorkspacePanel } from '../workspace/RemoteWorkspacePanel';
@@ -22,14 +24,21 @@ import { fetchSavedModels } from '../models/modelService';
 const MemoryDialog = lazy(() => import('../memory/MemoryDialog').then(module => ({ default: module.MemoryDialog })));
 
 const sections = [
-  { id: 'connection', label: 'settingsAiModels', icon: Cpu },
-  { id: 'coding', label: 'settingsCoding', icon: Code2 },
-  { id: 'tools', label: 'settingsDevice', icon: ShieldCheck },
-  { id: 'voice', label: 'settingsVoice', icon: Mic },
-  { id: 'files', label: 'settingsFiles', icon: FolderOpen },
-  { id: 'memory', label: 'settingsMemory', icon: Brain },
-  { id: 'more', label: 'settingsAppearance', icon: Palette },
-  { id: 'advanced', label: 'advanced', icon: SlidersHorizontal },
+  { id: 'connection', label: 'settingsAiModels', icon: Cpu, group: 'ai' },
+  { id: 'chat', label: 'settingsChat', icon: MessagesSquare, group: 'ai' },
+  { id: 'memory', label: 'settingsMemory', icon: Brain, group: 'ai' },
+  { id: 'voice', label: 'settingsVoice', icon: Mic, group: 'ai' },
+  { id: 'agent', label: 'agentMode', icon: Bot, group: 'agent' },
+  { id: 'coding', label: 'settingsCoding', icon: Code2, group: 'agent' },
+  { id: 'tools', label: 'settingsDevice', icon: ShieldCheck, group: 'agent' },
+  { id: 'more', label: 'settingsAppearance', icon: Palette, group: 'app' },
+  { id: 'files', label: 'settingsFiles', icon: FolderOpen, group: 'app' },
+  { id: 'advanced', label: 'advanced', icon: SlidersHorizontal, group: 'app' },
+] as const;
+const sectionGroups = [
+  { id: 'ai', label: 'settingsGroupAi' },
+  { id: 'agent', label: 'settingsGroupAgent' },
+  { id: 'app', label: 'settingsGroupApp' },
 ] as const;
 type SettingsSection = typeof sections[number]['id'];
 
@@ -66,7 +75,8 @@ export function SettingsDialog() {
   const [modelQuery, setModelQuery] = useState('');
   const [status, setStatus] = useState<{ kind: 'success' | 'error' | 'busy'; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<SettingsSection>('connection');
+  const requestedTab = useAppStore(state => state.settingsTab);
+  const [tab, setTab] = useState<SettingsSection>(() => sections.some(item => item.id === requestedTab && (item.id !== 'agent' || agentSupported)) ? requestedTab as SettingsSection : 'connection');
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [authEnabled, setAuthEnabled] = useState<boolean | null>(null);
   useEffect(() => {
@@ -286,7 +296,10 @@ export function SettingsDialog() {
       <header className="modal-header"><div><h2>{t('settings')}</h2><p>{t('networkHint')}</p></div><button className="icon-button" onClick={close} disabled={busy} aria-label={t('close')}><X size={20} /></button></header>
       <div className="settings-layout">
         <nav className="settings-category-nav" aria-label={t('settings')}>
-          {sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-testid={`tab-${id}`} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => changeSection(id)}><Icon size={19} aria-hidden="true" /><span>{t(label)}</span></button>)}
+          {sectionGroups.map(group => <div key={group.id} className="settings-nav-group" role="group" aria-label={t(group.label)}>
+            <span className="settings-nav-group-label" aria-hidden="true">{t(group.label)}</span>
+            {sections.filter(item => item.group === group.id && (item.id !== 'agent' || agentSupported)).map(({ id, label, icon: Icon }) => <button key={id} type="button" data-testid={`tab-${id}`} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => changeSection(id)}><Icon size={19} aria-hidden="true" /><span>{t(label)}</span></button>)}
+          </div>)}
         </nav>
         <div className="settings-main">
           <div className="settings-page-heading"><SectionIcon size={23} aria-hidden="true" /><h3>{t(selectedSection.label)}</h3></div>
@@ -330,7 +343,7 @@ export function SettingsDialog() {
                 <label className="form-field"><span>{t('profileName')}</span><input value={draft.name} onChange={event => updateDraft('name', event.target.value)} /></label>
                 <label className="form-field"><span>{t('providerType')}</span><select value={draft.kind} onChange={event => { updateDraft('kind', event.target.value as ProviderProfile['kind']); updateDraft('reasoningEffort', undefined); }}><option value="openai-compatible">{t('providerOpenAI')}</option><option value="anthropic">{t('providerAnthropic')}</option><option value="gemini">{t('providerGemini')}</option><option value="ollama">{t('providerOllama')}</option></select></label>
                 <label className="form-field full"><span>{t('baseUrl')}</span><input dir="ltr" value={draft.baseUrl} onChange={event => updateDraft('baseUrl', event.target.value)} /></label>
-                <label className="form-field"><span>{t('maxTokens')}</span><input dir="ltr" type="number" min="1" max="200000" value={draft.maxTokens} onChange={event => updateDraft('maxTokens', Number(event.target.value))} /></label>
+                <label className="form-field"><span>{t('maxTokens')}</span><input dir="ltr" type="number" min="1" value={draft.maxTokens} onChange={event => updateDraft('maxTokens', Number(event.target.value))} /></label>
                 <label className="form-field"><span>{t('temperature')} · {draft.temperature.toFixed(1)}</span><input dir="ltr" type="range" min="0" max="2" step="0.1" value={draft.temperature} onChange={event => updateDraft('temperature', Number(event.target.value))} /></label>
                 <label className="form-field"><span>{t('timeout')}</span><input dir="ltr" type="number" min="1" max="600" value={draft.timeoutMs / 1000} onChange={event => updateDraft('timeoutMs', Number(event.target.value) * 1000)} /></label>
                 <label className="form-field"><span>{t('reasoning')}</span><select disabled={draft.kind === 'anthropic' || draft.kind === 'gemini'} value={draft.reasoningEffort ?? ''} onChange={event => updateDraft('reasoningEffort', (event.target.value || undefined) as ProviderProfile['reasoningEffort'])}><option value="">{t('providerDefault')}</option><option value="low">{t('low')}</option><option value="medium">{t('medium')}</option><option value="high">{t('high')}</option></select></label>
@@ -353,22 +366,30 @@ export function SettingsDialog() {
                 <label className="check-setting"><input type="checkbox" checked={authEnabled === true} disabled={busy || authEnabled === null} onChange={event => void toggleAuthentication(event.target.checked)} />{t('secretAuthenticationToggle')}</label>
               </div>}
             </div>}
-            {tab === 'voice' && <>
-              <div className="settings-card"><h4>{t('voiceTitle')}</h4>
-                <p className="muted">{t(androidTools ? 'voiceEnableHint' : 'settingsNativeUnavailable')}</p>
-                {androidTools && <div className="profile-actions"><button className="secondary-button" onClick={() => changeSection('tools')}>{t('settingsDevice')}</button><button className="secondary-button" onClick={close}>{t('close')}</button></div>}
-              </div>
+            {tab === 'agent' && <AgentSettingsPanel />}
+            {tab === 'chat' && <>
               <div className="settings-card"><h4>{t('conversationEfficiency')}</h4><div className="form-grid">
                 <label className="check-setting form-field full"><input type="checkbox" checked={conversation.summaryEnabled} onChange={event => updateConversation({ summaryEnabled: event.target.checked })} />{t('autoSummarize')}</label>
                 <label className="form-field"><span>{t('summaryProfile')}</span><select value={conversation.summaryProfileId ?? ''} onChange={event => updateConversation({ summaryProfileId: event.target.value || undefined })}><option value="">{t('providerDefault')}</option>{settings.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label>
                 <label className="form-field"><span>{t('summaryModel')}</span><input dir="ltr" value={conversation.summaryModel ?? ''} onChange={event => updateConversation({ summaryModel: event.target.value || undefined })} /></label>
-                <label className="form-field"><span>{t('windowMessages')}</span><input dir="ltr" type="number" min="6" max="200" value={conversation.windowMessages} onChange={event => updateConversation({ windowMessages: Math.min(200, Math.max(6, Number(event.target.value) || 6)) })} /></label>
-                <label className="form-field"><span>{t('summaryTokenLimit')}</span><input dir="ltr" type="number" min="64" max="2048" value={conversation.maxSummaryTokens} onChange={event => updateConversation({ maxSummaryTokens: Math.min(2048, Math.max(64, Number(event.target.value) || 64)) })} /></label>
+                <label className="form-field"><span>{t('windowMessages')}</span><input dir="ltr" type="number" min="6" value={conversation.windowMessages} onChange={event => updateConversation({ windowMessages: Math.max(6, Number(event.target.value) || 6) })} /></label>
+                <label className="form-field"><span>{t('summaryTokenLimit')}</span><input dir="ltr" type="number" min="64" value={conversation.maxSummaryTokens} onChange={event => updateConversation({ maxSummaryTokens: Math.max(64, Number(event.target.value) || 64) })} /></label>
+              </div></div>
+              <div className="settings-card"><h4>{t('sessionLimitsTitle')}</h4><div className="form-grid">
                 <label className="form-field"><span>{t('sessionTokenBudget')}</span><input dir="ltr" type="number" min="0" max="100000000" value={conversation.sessionTokenBudget ?? ''} onChange={event => updateConversation({ sessionTokenBudget: event.target.value === '' ? undefined : Math.max(0, Number(event.target.value)) })} /></label>
                 <label className="form-field"><span>{t('sessionCostBudget')}</span><input dir="ltr" type="number" min="0" step="0.01" value={conversation.sessionCostBudget ?? ''} onChange={event => updateConversation({ sessionCostBudget: event.target.value === '' ? undefined : Math.max(0, Number(event.target.value)) })} /></label>
                 <label className="form-field"><span>{t('budgetWarningAt')}</span><input dir="ltr" type="number" min="50" max="100" value={conversation.warningPercent} onChange={event => updateConversation({ warningPercent: Math.min(100, Math.max(50, Number(event.target.value) || 80)) })} /></label>
                 <label className="check-setting form-field full"><input type="checkbox" checked={conversation.hardStop} onChange={event => updateConversation({ hardStop: event.target.checked })} />{t('budgetHardStop')}</label>
               </div></div>
+            </>}
+            {tab === 'voice' && <>
+              <div className="settings-card"><h4>{t('voiceChatSettingsTitle')}</h4>
+                <p className="muted">{androidTools ? t('voiceChatSettingsBody') : t('settingsNativeUnavailable')}</p>
+              </div>
+              <div className="settings-card"><h4>{t('voiceTitle')}</h4>
+                <p className="muted">{t(androidTools ? 'voiceEnableHint' : 'settingsNativeUnavailable')}</p>
+                {androidTools && <div className="profile-actions"><button className="secondary-button" onClick={() => changeSection('tools')}>{t('settingsDevice')}</button><button className="secondary-button" onClick={close}>{t('close')}</button></div>}
+              </div>
             </>}
             {tab === 'files' && <>
               {androidTools && <DeviceToolsPanel key="files" section="files" />}

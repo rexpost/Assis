@@ -25,6 +25,8 @@ interface AppState {
   activeSessionId: string;
   searchQuery: string;
   settingsOpen: boolean;
+  /** Section to show when the settings dialog opens; null means the default section. */
+  settingsTab: string | null;
   onboardingOpen: boolean;
   demoActive: boolean;
   sidebarOpen: boolean;
@@ -44,7 +46,7 @@ interface AppState {
   updateMessage: (sessionId: string, messageId: string, updater: (message: ChatMessage) => ChatMessage) => void;
   deleteSession: (sessionId: string) => void;
   setSearchQuery: (query: string) => void;
-  setSettingsOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean, tab?: string | null) => void;
   setOnboardingOpen: (open: boolean) => void;
   setDemoActive: (active: boolean) => void;
   setSidebarOpen: (open: boolean) => void;
@@ -72,6 +74,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeSessionId: initialSessions[0]!.id,
   searchQuery: '',
   settingsOpen: false,
+  settingsTab: null,
   onboardingOpen: !localStorage.getItem('forge-ai.onboarding-complete'),
   demoActive: false,
   sidebarOpen: false,
@@ -180,7 +183,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ sessions, activeSessionId });
   },
   setSearchQuery(searchQuery) { set({ searchQuery }); },
-  setSettingsOpen(settingsOpen) { set({ settingsOpen }); },
+  setSettingsOpen(settingsOpen, settingsTab = null) { set({ settingsOpen, settingsTab: settingsOpen ? settingsTab : null }); },
   setOnboardingOpen(onboardingOpen) {
     if (!onboardingOpen) localStorage.setItem('forge-ai.onboarding-complete', '1');
     set({ onboardingOpen });

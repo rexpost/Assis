@@ -41,7 +41,7 @@ test('foreground step budget stops new proposals and rejects invalid limits', as
   assert.equal(requests, 2);
   assert.deepEqual(approved, ['folder-1', 'folder-2']);
   assert.deepEqual(executed, approved);
-  await assert.rejects(runForegroundAgent({ ...opts, maxSteps: 13 }));
+  await assert.rejects(runForegroundAgent({ ...opts, maxSteps: 61 }));
   assert.equal(requests, 2);
 });
 
@@ -61,4 +61,18 @@ test('destructive contact action is never executed without approval', async () =
   let executed = 0;
   const result = await runForegroundAgent({ prompt: 'delete Ali', signal: signal(), request: async () => '{"tool":"delete_contact","query":"Ali"}', approve: async () => false, execute: async () => { executed++; return { local: '', model: '' }; } });
   assert.equal(result.reason, 'denied'); assert.equal(executed, 0);
+});
+
+test('workspace, GitHub and delegate proposals use strict schemas', () => {
+  const ok = [
+    {tool:'ws_write',path:'src/a.py',text:'x'.repeat(20000)}, {tool:'ws_list',path:'.'}, {tool:'ws_move',source:'a',destination:'b/c'},
+    {tool:'gh_list',repo:'o/r'}, {tool:'gh_read',repo:'o/r',path:'a.md',ref:'dev'}, {tool:'gh_pull',repo:'o/r',path:'src'},
+    {tool:'gh_commit',repo:'o/r',branch:'feat/x',message:'m',paths:['a.py']}, {tool:'gh_commit',repo:'o/r',branch:'x',message:'m',delete:['old.py']},
+    {tool:'gh_pr',repo:'o/r',head:'feat/x',title:'t'}, {tool:'delegate',model:'fast',task:'do it'},
+  ];
+  for (const value of ok) assert.equal(parseForegroundAction(JSON.stringify(value)).tool, value.tool);
+  for (const value of [
+    {tool:'ws_write',path:'../a',text:'x'}, {tool:'gh_list',repo:'o/r/x'}, {tool:'gh_list',repo:'o/r',url:'x'}, {tool:'gh_commit',repo:'o/r',branch:'../x',message:'m',paths:['a']},
+    {tool:'gh_commit',repo:'o/r',branch:'x',message:'m'}, {tool:'gh_pr',repo:'o/r',head:'x'}, {tool:'delegate',model:'f',task:' '}, {tool:'ws_move',source:'a',destination:'a'},
+  ]) assert.throws(() => parseForegroundAction(JSON.stringify(value)), /AGENT_INVALID_RESPONSE/);
 });
