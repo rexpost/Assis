@@ -549,5 +549,9 @@
   "safRecoveryPending": "A recovery checkpoint already exists or storage is full. Restore or delete a checkpoint before saving another edit.",
   "safRecoveryFailed": "The write may be incomplete. Inspect the file and recovery checkpoint before retrying.",
   "safRecoveryNone": "No recovery checkpoint for this file.",
-  "safRecoveryManual": "The current file is unreadable. Recover the displayed text manually."
+  "safRecoveryManual": "The current file is unreadable. Recover the displayed text manually.",
+  "desktopEditorTitle": "Windows file agent",
+  "desktopFileSelect": "Select a local file",
+  "desktopEditIntro": "Select one existing UTF-8 file up to 32 KiB. ForgeAI holds an exclusive handle until you disconnect or close this panel. Only approved reads are sent to the model. Review proposed edits before writing.",
+  "desktopOriginalHint": "Save the reviewed changes to the exact selected original file? A private recovery checkpoint is kept on this device. The write is not atomic; do not interrupt it."
 }

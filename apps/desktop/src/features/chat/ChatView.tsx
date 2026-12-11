@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Bot, ChevronDown, Menu, Send, Settings2, Square } from 'lucide-react';
+import { Bot, ChevronDown, FolderOpen, Menu, Send, Settings2, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_CONVERSATION_SETTINGS } from '@forge-ai/storage';
 import { ChatTimeline } from './ChatTimeline';
@@ -12,6 +12,7 @@ import { useAppStore } from '../../store';
 import { useChat } from '../../hooks/useChat';
 import { capabilities } from '../../capabilities';
 import { VoiceControls } from '../device/VoiceControls';
+const WorkspaceDialog = lazy(() => import('../workspace/WorkspaceDialog').then(module => ({ default: module.WorkspaceDialog })));
 
 export function ChatView() {
   const sessionId = useAppStore(state => state.activeSessionId);
@@ -21,6 +22,7 @@ function ChatViewBody() {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const settings = useAppStore((state) => state.settings);
   const session = useAppStore((state) => state.sessions.find((item) => item.id === state.activeSessionId));
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen);
@@ -81,6 +83,7 @@ function ChatViewBody() {
         <div className="topbar-controls">
           <label className="topbar-select-wrap"><span>{t('provider')}</span><select value={activeProfile?.id ?? ''} disabled={isGenerating || savingFiles} onChange={(event) => changeProfile(event.target.value)} aria-label={t('provider')}>{settings.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><ChevronDown size={13} /></label>
           <button className="topbar-model-button" disabled={isGenerating || savingFiles || !activeProfile} onClick={() => setPickerOpen(true)} aria-label={t('model')}><span>{t('model')}</span><strong>{session?.modelOverride ?? activeProfile?.model ?? t('selectModel')}</strong><ChevronDown size={13} /></button>
+          {capabilities.isTauri && (capabilities.isAndroid || capabilities.platform === 'windows') && <button type="button" className="icon-button" disabled={savingFiles || isGenerating || settingsOpen} onClick={() => setWorkspaceOpen(true)} aria-label={t(capabilities.isAndroid ? 'safTitle' : 'desktopEditorTitle')}><FolderOpen size={17} /></button>}
           <button className="icon-button topbar-settings" disabled={savingFiles || isGenerating} onClick={() => setSettingsOpen(true)} aria-label={t('settings')}><Settings2 size={17} /></button>
         </div>
       </header>
@@ -102,10 +105,11 @@ function ChatViewBody() {
           <textarea disabled={savingFiles} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
           <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={() => void submit()} disabled={(!input.trim() && !draft.records.length) || draft.busy || savingFiles || budgetHardStop} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
         </div>
-        {capabilities.isAndroid && capabilities.isTauri && session && <VoiceControls language={settings.language} reply={lastReply} disabled={settingsOpen || pickerOpen || isGenerating || savingFiles} onTranscript={text => setInput(previous => previous.trim() ? `${previous} ${text}` : text)} />}
+        {capabilities.isAndroid && capabilities.isTauri && session && <VoiceControls language={settings.language} reply={lastReply} disabled={settingsOpen || pickerOpen || workspaceOpen || isGenerating || savingFiles} onTranscript={text => setInput(previous => previous.trim() ? `${previous} ${text}` : text)} />}
         {budgetHardStop && <p className="warning-note session-budget-note">{t('sessionBudgetReached')}</p>}{!budgetHardStop && budgetWarning && <p className="warning-note session-budget-note">{t('sessionBudgetWarning')}</p>}
         <div className="composer-disclaimer"><span>{t('networkHint')}</span><span className="session-usage-meter" dir="ltr">{t('sessionUsageMeter', { tokens: usage.tokens })}{usage.cost > 0 ? ` · ${usage.currency && /^[A-Z]{3}$/.test(usage.currency) ? new Intl.NumberFormat(undefined, { style: 'currency', currency: usage.currency }).format(usage.cost) : `${usage.cost.toFixed(4)} ${usage.currency ?? ''}`}` : ''}</span></div>
       </div>
+      {workspaceOpen && <Suspense fallback={null}><WorkspaceDialog onClose={() => setWorkspaceOpen(false)} /></Suspense>}
       {pickerOpen && activeProfile && session && <Suspense fallback={null}><ModelPicker key={`${session.id}:${activeProfile.id}`} profile={activeProfile} sessionId={session.id} currentModel={session.modelOverride ?? activeProfile.model} onClose={() => setPickerOpen(false)} /></Suspense>}
     </main>
   );

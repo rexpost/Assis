@@ -10,6 +10,7 @@ import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
 import { DeviceToolsPanel } from '../device/DeviceToolsPanel';
 import { SafWorkspacePanel } from '../workspace/SafWorkspacePanel';
+import { DesktopWorkspacePanel } from '../workspace/DesktopWorkspacePanel';
 import { RemoteWorkspacePanel } from '../workspace/RemoteWorkspacePanel';
 import { safWorkspace } from '../workspace/safWorkspace';
 import { exportSettings, importSettings } from './settingsBackup';
@@ -334,6 +335,7 @@ export function SettingsDialog() {
 
           {capabilities.isAndroid && capabilities.isTauri && <><SafWorkspacePanel /><DeviceToolsPanel /></>}
 
+          {safWorkspace.desktopSupported && <DesktopWorkspacePanel />}
           {capabilities.supportsNativeSecretStorage && <RemoteWorkspacePanel />}
 
           {status && <div role="status" className={`settings-status status-${status.kind}`}>{status.kind === 'busy' ? <RefreshCw size={15} /> : status.kind === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}<span>{status.message}</span></div>}

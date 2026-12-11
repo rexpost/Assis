@@ -549,5 +549,9 @@
   "safRecoveryPending": "恢复检查点已存在或存储空间已满。保存新编辑前请恢复或删除检查点。",
   "safRecoveryFailed": "写入可能不完整。重试前请检查文件和恢复检查点。",
   "safRecoveryNone": "此文件没有恢复检查点。",
-  "safRecoveryManual": "当前文件无法读取，请手动恢复显示的文本。"
+  "safRecoveryManual": "当前文件无法读取，请手动恢复显示的文本。",
+  "desktopEditorTitle": "Windows 文件代理",
+  "desktopFileSelect": "选择本地文件",
+  "desktopEditIntro": "选择不超过 32 KiB 的现有 UTF-8 文件。ForgeAI 会独占文件句柄，直到断开连接或关闭面板。只有获准读取的内容才会发送给模型。写入前请审核建议的更改。",
+  "desktopOriginalHint": "将已审核的更改保存到选定的原文件？设备上会保留私有恢复检查点。写入并非原子操作，请勿中断。"
 }

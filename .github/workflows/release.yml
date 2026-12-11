@@ -133,6 +133,9 @@ jobs:
       - name: Build Windows NSIS and MSI installers
         run: node scripts/retry-download.mjs npm run tauri:build -w @forge-ai/desktop -- --bundles nsis,msi
 
+      - name: Native Windows file policy tests
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --lib desktop_workspace::tests
+
       - name: Collect Windows installers
         shell: pwsh
         run: |

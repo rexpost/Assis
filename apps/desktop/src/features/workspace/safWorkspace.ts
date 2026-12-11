@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { capabilities } from '../../capabilities';
 
-export type FolderState = { name: string | null; token: string | null };
+export type FolderState = { name: string | null; token: string | null; location?: string };
 export type SafEntry = { name: string; folder: boolean };
 export type SafListing = { items: SafEntry[]; truncated: boolean };
 export type SafMatch = { line: number; text: string };
@@ -10,13 +10,17 @@ export type RecoverySnapshot = { available: false } | { available: true; text: s
 export type SafReadResult = { hash: string; start: number; totalLines: number; unchanged: boolean; lines?: string[] };
 import type { EditAuditEvent } from '../../../../../packages/permissions/src/read-agent-protocol.mjs';
 const supported = capabilities.isAndroid && capabilities.isTauri;
+const desktopSupported = capabilities.isTauri && capabilities.platform === 'windows';
+const desktopActions = new Set(['choose', 'clear', 'editSnapshot', 'chooseCopyDestination', 'commitCopy', 'cancelCopy', 'recoverySnapshot', 'discardRecovery', 'agentAudit']);
 function call<T>(action: 'choose' | 'status' | 'clear' | 'list' | 'read' | 'search' | 'agentAudit' | 'clearCache' | 'editSnapshot' | 'chooseCopyDestination' | 'commitCopy' | 'cancelCopy' | 'recoverySnapshot' | 'discardRecovery', payload: Record<string, unknown> = {}) {
+  if (desktopSupported && desktopActions.has(action)) return invoke<T>('desktop_workspace', { action, payload });
   if (!supported) return Promise.reject(new Error('safUnavailable'));
   return invoke<T>('workspace_read_only', { action, payload });
 }
 // Model replies never call IPC directly; only trusted UI and the approval loop use this bridge.
 export const safWorkspace = {
   supported,
+  desktopSupported,
   status: () => call<FolderState>('status'),
   choose: () => call<FolderState>('choose'),
   clear: () => call<Record<string, never>>('clear'),

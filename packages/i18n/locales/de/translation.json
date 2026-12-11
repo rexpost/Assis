@@ -549,5 +549,9 @@
   "safRecoveryPending": "Ein Wiederherstellungspunkt ist vorhanden oder der Speicher ist voll. Stellen Sie einen Punkt wieder her oder löschen Sie ihn vor dem nächsten Speichern.",
   "safRecoveryFailed": "Der Schreibvorgang könnte unvollständig sein. Prüfen Sie Datei und Wiederherstellungspunkt vor einem erneuten Versuch.",
   "safRecoveryNone": "Kein Wiederherstellungspunkt für diese Datei.",
-  "safRecoveryManual": "Die aktuelle Datei ist unlesbar. Stellen Sie den angezeigten Text manuell wieder her."
+  "safRecoveryManual": "Die aktuelle Datei ist unlesbar. Stellen Sie den angezeigten Text manuell wieder her.",
+  "desktopEditorTitle": "Windows-Dateiagent",
+  "desktopFileSelect": "Lokale Datei auswählen",
+  "desktopEditIntro": "Wählen Sie eine vorhandene UTF-8-Datei bis 32 KiB. ForgeAI hält einen exklusiven Dateizugriff bis zum Trennen oder Schließen des Panels. Nur genehmigte Lesevorgänge werden an das Modell gesendet. Prüfen Sie Änderungen vor dem Schreiben.",
+  "desktopOriginalHint": "Geprüfte Änderungen in genau der ausgewählten Originaldatei speichern? Eine private Sicherung bleibt auf dem Gerät. Der Schreibvorgang ist nicht atomar; unterbrechen Sie ihn nicht."
 }

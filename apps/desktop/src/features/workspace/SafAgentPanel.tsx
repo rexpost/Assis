@@ -11,7 +11,11 @@ import { runRemoteReadAgent, type createRemoteReadClient } from '../../../../../
 type AgentTarget = { token: string; remote?: never } | { token?: never; remote: { origin: string; client: ReturnType<typeof createRemoteReadClient> } };
 export function SafAgentPanel({ token, remote, disabled, onBusyChange }: AgentTarget & { disabled: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useTranslation();
-  const profile = useAppStore(state => state.settings.profiles.find(item => item.id === state.settings.activeProfileId));
+  const profile = useAppStore(state => {
+    const session = state.sessions.find(item => item.id === state.activeSessionId);
+    return state.settings.profiles.find(item => item.id === session?.profileId) ?? state.settings.profiles.find(item => item.id === state.settings.activeProfileId);
+  });
+  const model = useAppStore(state => state.sessions.find(item => item.id === state.activeSessionId)?.modelOverride);
   const language = useAppStore(state => state.settings.language);
   const [prompt, setPrompt] = useState('');
   const [answer, setAnswer] = useState('');
@@ -25,7 +29,7 @@ export function SafAgentPanel({ token, remote, disabled, onBusyChange }: AgentTa
     document.addEventListener('visibilitychange', cancelHidden);
     return () => { mounted.current = false; document.removeEventListener('visibilitychange', cancelHidden); controller.current?.abort(); };
   }, []);
-  useEffect(() => () => controller.current?.abort(), [profile]);
+  useEffect(() => () => controller.current?.abort(), [profile, model]);
   const start = async () => {
     if (disabled || controller.current || !profile || !prompt.trim() || document.visibilityState !== 'visible') return;
     let endpoint: URL;
@@ -56,7 +60,7 @@ export function SafAgentPanel({ token, remote, disabled, onBusyChange }: AgentTa
           active.signal.throwIfAborted();
           let text = '';
           let bytes = 0;
-          for await (const chunk of provider.streamChat({ ...request, profile, apiKey: apiKey ?? undefined, rejectRedirects: true, systemPrompt: `${request.systemPrompt} Use ${language} for the final natural-language answer.` })) {
+          for await (const chunk of provider.streamChat({ ...request, profile: { ...profile, model: model ?? profile.model }, apiKey: apiKey ?? undefined, rejectRedirects: true, systemPrompt: `${request.systemPrompt} Use ${language} for the final natural-language answer.` })) {
             if (chunk.type === 'text' && chunk.text) {
               bytes += new TextEncoder().encode(chunk.text).byteLength;
               if (bytes > 32768) throw new Error('AGENT_RESPONSE_LIMIT');

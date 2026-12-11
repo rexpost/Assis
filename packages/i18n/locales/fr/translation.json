@@ -549,5 +549,9 @@
   "safRecoveryPending": "Un point de récupération existe déjà ou le stockage est plein. Restaurez ou supprimez un point avant une nouvelle modification.",
   "safRecoveryFailed": "L’écriture est peut-être incomplète. Vérifiez le fichier et le point de récupération avant de réessayer.",
   "safRecoveryNone": "Aucun point de récupération pour ce fichier.",
-  "safRecoveryManual": "Le fichier actuel est illisible. Récupérez le texte affiché manuellement."
+  "safRecoveryManual": "Le fichier actuel est illisible. Récupérez le texte affiché manuellement.",
+  "desktopEditorTitle": "Agent de fichiers Windows",
+  "desktopFileSelect": "Sélectionner un fichier local",
+  "desktopEditIntro": "Sélectionnez un fichier UTF-8 existant de 32 Kio maximum. ForgeAI conserve un accès exclusif jusqu’à la déconnexion ou la fermeture du panneau. Seules les lectures approuvées sont envoyées au modèle. Vérifiez les modifications avant l’écriture.",
+  "desktopOriginalHint": "Enregistrer les modifications vérifiées dans le fichier original sélectionné ? Une copie de récupération privée reste sur l’appareil. L’écriture n’est pas atomique ; ne l’interrompez pas."
 }

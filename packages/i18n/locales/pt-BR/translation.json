@@ -549,5 +549,9 @@
   "safRecoveryPending": "Já existe um ponto de recuperação ou o armazenamento está cheio. Restaure ou exclua um ponto antes de salvar outra edição.",
   "safRecoveryFailed": "A gravação pode estar incompleta. Inspecione o arquivo e o ponto de recuperação antes de tentar novamente.",
   "safRecoveryNone": "Nenhum ponto de recuperação para este arquivo.",
-  "safRecoveryManual": "O arquivo atual não pode ser lido. Recupere manualmente o texto exibido."
+  "safRecoveryManual": "O arquivo atual não pode ser lido. Recupere manualmente o texto exibido.",
+  "desktopEditorTitle": "Agente de arquivos do Windows",
+  "desktopFileSelect": "Selecionar arquivo local",
+  "desktopEditIntro": "Selecione um arquivo UTF-8 existente de até 32 KiB. ForgeAI mantém acesso exclusivo até desconectar ou fechar o painel. Apenas leituras aprovadas são enviadas ao modelo. Revise as alterações antes de gravar.",
+  "desktopOriginalHint": "Salvar as alterações revisadas no mesmo arquivo original selecionado? Uma cópia privada de recuperação fica no dispositivo. A gravação não é atômica; não a interrompa."
 }

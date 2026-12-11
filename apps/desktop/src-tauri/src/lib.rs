@@ -212,12 +212,18 @@ fn load_env_config() -> Result<Option<NativeConfig>, String> {
     }))
 }
 
+#[cfg(target_os = "windows")]
+mod desktop_workspace;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_http::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_secure::init()).plugin(android_workspace::init()).plugin(android_device::init()).invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, has_secret, secret_auth_status, set_secret_auth, load_env_config, workspace_read_only, device_tool]);
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "windows")]
+    let builder = builder.manage(desktop_workspace::DesktopWorkspace::default())
+        .invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, load_env_config, desktop_workspace::desktop_workspace]);
+    #[cfg(not(any(target_os = "android", target_os = "windows")))]
     let builder = builder.invoke_handler(tauri::generate_handler![set_secret, get_secret, delete_secret, load_env_config]);
     builder
         .run(tauri::generate_context!())

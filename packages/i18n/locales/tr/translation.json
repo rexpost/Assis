@@ -549,5 +549,9 @@
   "safRecoveryPending": "Kurtarma noktası zaten var veya alan dolu. Yeni değişikliği kaydetmeden önce bir noktayı geri yükleyin ya da silin.",
   "safRecoveryFailed": "Yazma eksik kalmış olabilir. Yeniden denemeden önce dosyayı ve kurtarma noktasını inceleyin.",
   "safRecoveryNone": "Bu dosya için kurtarma noktası yok.",
-  "safRecoveryManual": "Mevcut dosya okunamıyor. Gösterilen metni elle kurtarın."
+  "safRecoveryManual": "Mevcut dosya okunamıyor. Gösterilen metni elle kurtarın.",
+  "desktopEditorTitle": "Windows dosya asistanı",
+  "desktopFileSelect": "Yerel dosya seç",
+  "desktopEditIntro": "32 KiB boyutuna kadar mevcut bir UTF-8 dosyası seçin. ForgeAI bağlantıyı kesene veya bu paneli kapatana kadar özel dosya tanıtıcısını tutar. Yalnızca onaylı okumalar modele gönderilir. Yazmadan önce değişiklikleri inceleyin.",
+  "desktopOriginalHint": "İncelenen değişiklikler seçilen özgün dosyaya kaydedilsin mi? Özel kurtarma kopyası cihazda tutulur. Yazma atomik değildir; kesintiye uğratmayın."
 }
