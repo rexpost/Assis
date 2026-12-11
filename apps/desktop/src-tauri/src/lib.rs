@@ -133,7 +133,7 @@ async fn workspace_read_only(window: tauri::WebviewWindow, state: tauri::State<'
         return Err("safUnavailable".into());
     }
     match action.as_str() {
-        "choose" | "status" | "clear" | "list" | "read" | "search" | "agentAudit" | "clearCache" | "editSnapshot" | "chooseCopyDestination" | "commitCopy" | "cancelCopy" => state.0.run_mobile_plugin::<serde_json::Value>(&action, payload).map_err(|e| e.to_string()),
+        "choose" | "status" | "clear" | "list" | "read" | "search" | "agentAudit" | "clearCache" | "editSnapshot" | "chooseCopyDestination" | "commitCopy" | "cancelCopy" | "recoverySnapshot" | "discardRecovery" => state.0.run_mobile_plugin::<serde_json::Value>(&action, payload).map_err(|e| e.to_string()),
         _ => Err("safUnavailable".into()),
     }
 }

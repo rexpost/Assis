@@ -5,10 +5,10 @@ import { runSingleFileEditAgent, type CopyEditSession, type CopyPreview } from '
 import { terminalSafe } from '../../../../../packages/permissions/src/read-agent-protocol.mjs';
 import { useAppStore } from '../../store';
 import { secretStore } from '../../services';
-import { safDisplay, safErrorKey, safWorkspace, type CopyDestination } from './safWorkspace';
+import { safDisplay, safErrorKey, safWorkspace, type CopyDestination, type RecoverySnapshot } from './safWorkspace';
 
 type Review = { label: string; detail: string };
-export function SafEditPanel({ token, path, disabled, onBusyChange }: { token: string; path: string; disabled: boolean; onBusyChange: (busy: boolean) => void }) {
+export function SafEditPanel({ token, path, disabled, onBusyChange, onOriginalSaved }: { token: string; path: string; disabled: boolean; onBusyChange: (busy: boolean) => void; onOriginalSaved: () => void }) {
   const { t } = useTranslation();
   const profile = useAppStore(state => state.settings.profiles.find(item => item.id === state.settings.activeProfileId));
   const language = useAppStore(state => state.settings.language);
@@ -18,7 +18,8 @@ export function SafEditPanel({ token, path, disabled, onBusyChange }: { token: s
   const [review, setReview] = useState<Review | null>(null);
   const [preview, setPreview] = useState<CopyPreview | null>(null);
   const [destination, setDestination] = useState<CopyDestination | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ name: string; original: boolean } | null>(null);
+  const [recovery, setRecovery] = useState<RecoverySnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [undoAvailable, setUndoAvailable] = useState(false);
   const [destinationWarning, setDestinationWarning] = useState(false);
@@ -142,14 +143,14 @@ export function SafEditPanel({ token, path, disabled, onBusyChange }: { token: s
       if (mounted.current) { setPreview(value); setUndoAvailable(result.canUndo()); }
     });
   };
-  const chooseDestination = () => {
-    if (!preview || destination) return;
+  const chooseDestination = (overwriteOriginal = false) => {
+    if (!preview || destination || (overwriteOriginal && !window.confirm(t('safOriginalHint')))) return;
     const value = preview;
     void run(async () => {
-      selecting.current = true; setDestinationWarning(true);
+      selecting.current = true; setDestinationWarning(!overwriteOriginal);
       try {
-        const target = await safWorkspace.chooseCopyDestination(token, value.path, value.beforeHash, value.afterHash, value.text);
-        if (!mounted.current || target.hash !== value.afterHash) { forgetDestination(); return; }
+        const target = await safWorkspace.chooseCopyDestination(token, value.path, value.beforeHash, value.afterHash, value.text, overwriteOriginal);
+        if (!mounted.current || target.hash !== value.afterHash || Boolean(target.original) !== overwriteOriginal) { forgetDestination(); return; }
         hasDestination.current = true; setDestination(target);
       } finally { selecting.current = false; }
     });
@@ -160,10 +161,24 @@ export function SafEditPanel({ token, path, disabled, onBusyChange }: { token: s
     void run(async () => {
       try {
         const result = await safWorkspace.commitCopy(target.ticket);
-        if (result.hash !== target.hash) throw new Error('safCopyChanged');
-        if (mounted.current) { setSaved(result.name); setDestinationWarning(false); setPreview(null); setUndoAvailable(false); session.current = null; }
+        if (result.hash !== target.hash || Boolean(result.original) !== Boolean(target.original)) throw new Error('safCopyChanged');
+        if (mounted.current) { setSaved({ name: result.name, original: Boolean(result.original) }); setRecovery(null); setDestinationWarning(false); setPreview(null); setUndoAvailable(false); session.current = null; if (result.original) onOriginalSaved(); }
+      } catch (reason) {
+        if (target.original && safErrorKey(reason) === 'safUnavailable') throw new Error('safRecoveryFailed');
+        throw reason;
       } finally { hasDestination.current = false; if (mounted.current) setDestination(null); }
     });
+  };
+  const loadRecovery = () => void run(async () => { setRecovery(await safWorkspace.recoverySnapshot(token, path)); });
+  const restore = () => {
+    if (!recovery?.available || !recovery.currentHash || recovery.currentHash === recovery.hash || preview || destination) return;
+    if (!window.confirm(t('safRecoveryRestore'))) return;
+    session.current = null; setUndoAvailable(false); setSaved(null);
+    setPreview({ path, beforeHash: recovery.currentHash, afterHash: recovery.hash, text: recovery.text, bytes: new TextEncoder().encode(recovery.text).byteLength });
+  };
+  const discard = () => {
+    if (!recovery?.available || !window.confirm(t('safRecoveryDiscard'))) return;
+    void run(async () => { await safWorkspace.discardRecovery(token, path, recovery.hash); setRecovery(null); });
   };
   return <section className="saf-workspace-panel" aria-label={t('safCopyTitle')}>
     <strong>{t('safCopyTitle')}</strong>
@@ -189,16 +204,29 @@ export function SafEditPanel({ token, path, disabled, onBusyChange }: { token: s
       <p className="muted">{t('safCopyDestinationHint')}</p>
       <div className="saf-actions">
         <button type="button" className="secondary-button" disabled={disabled || busy || !!destination || !undoAvailable} onClick={undo}>{t('safCopyUndo')}</button>
-        <button type="button" className="secondary-button" disabled={disabled || busy || !!destination} onClick={chooseDestination}>{t('safCopyChoose')}</button>
+        <button type="button" className="secondary-button" disabled={disabled || busy || !!destination} onClick={() => chooseDestination()}>{t('safCopyChoose')}</button>
+        <button type="button" className="secondary-button" disabled={disabled || busy || !!destination} onClick={() => chooseDestination(true)}>{t('safOriginalChoose')}</button>
         <button type="button" className="secondary-button" disabled={disabled || busy || !!destination} onClick={() => { session.current = null; setPreview(null); setUndoAvailable(false); }}>{t('safCopyDiscard')}</button>
       </div>
     </section>}
-    {destination && <section className="warning-note" role="group" aria-label={t('safCopyCommit')}>
-      <p>{t('safCopyCommitHint')}</p>
+    {destination && <section className="warning-note" role="group" aria-label={t(destination.original ? 'safOriginalCommit' : 'safCopyCommit')}>
+      <p>{t(destination.original ? 'safOriginalHint' : 'safCopyCommitHint')}</p>
       <pre dir="ltr" className="saf-preview">{terminalSafe(JSON.stringify({ location: destination.location, name: destination.name, hash: destination.hash }, null, 2), true)}</pre>
-      <div className="saf-actions"><button type="button" className="primary-button" disabled={disabled || busy} onClick={save}>{t('safCopyCommit')}</button><button type="button" className="secondary-button" disabled={busy} onClick={forgetDestination}>{t('deviceDeny')}</button></div>
+      <div className="saf-actions"><button type="button" className="primary-button" disabled={disabled || busy} onClick={save}>{t(destination.original ? 'safOriginalCommit' : 'safCopyCommit')}</button><button type="button" className="secondary-button" disabled={busy} onClick={forgetDestination}>{t('deviceDeny')}</button></div>
     </section>}
     {destinationWarning && <p className="muted">{t('safCopyIncomplete')}</p>}
-    {saved && <p role="status">{t('safCopySaved')} <bdi dir="ltr">{safDisplay(saved)}</bdi></p>}
+    {saved && <p role="status">{t(saved.original ? 'safOriginalSaved' : 'safCopySaved')} <bdi dir="ltr">{safDisplay(saved.name)}</bdi></p>}
+    <button type="button" className="secondary-button" disabled={disabled || busy || !!destination} onClick={loadRecovery}>{t('safRecoveryLoad')}</button>
+    {recovery?.available === false && <p>{t('safRecoveryNone')}</p>}
+    {recovery?.available && <section className="warning-note">
+      <strong>{t('safRecoveryLoad')}</strong>
+      <pre dir="ltr" className="saf-preview">{terminalSafe(recovery.text, true)}</pre>
+      {recovery.currentHash === null && <textarea dir="ltr" rows={6} readOnly aria-label={t('safRecoveryLoad')} value={recovery.text} onFocus={event => event.currentTarget.select()} />}
+      {recovery.currentHash === null && <p>{t('safRecoveryManual')}</p>}
+      <div className="saf-actions">
+        <button type="button" className="secondary-button" disabled={disabled || busy || !!destination || !!preview || !recovery.currentHash || recovery.hash === recovery.currentHash} onClick={restore}>{t('safRecoveryRestore')}</button>
+        <button type="button" className="secondary-button" disabled={disabled || busy || !!destination || !!preview} onClick={discard}>{t('safRecoveryDiscard')}</button>
+      </div>
+    </section>}
   </section>;
 }

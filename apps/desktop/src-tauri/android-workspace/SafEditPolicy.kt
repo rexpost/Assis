@@ -46,6 +46,16 @@ internal object SafEditPolicy {
         require(hash(source) == expected && hash(replacement) == proposed && expected != proposed) { "safCopyChanged" }
     }
 
+    // Never replace an existing recovery copy with a later edit. Only an exact
+    // approved restoration of the saved bytes may consume that checkpoint.
+    fun restoringCheckpoint(savedText: String?, savedHash: String?, replacement: String, proposedHash: String): Boolean {
+        require(hash(replacement) == proposedHash) { "safCopyChanged" }
+        if (savedText == null && savedHash == null) return false
+        require(savedText != null && savedHash != null && hash(savedText) == savedHash &&
+            savedHash == proposedHash && savedText == replacement) { "safRecoveryPending" }
+        return true
+    }
+
     fun suggestedName(original: String, nonce: UUID): String {
         val ext = original.substringAfterLast('.', "txt").takeIf { it.matches(Regex("[A-Za-z0-9]{1,10}")) } ?: "txt"
         return "ForgeAI-$nonce.$ext"

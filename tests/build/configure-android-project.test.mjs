@@ -54,7 +54,13 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
     assert.equal(await fs.readFile(path.join(root, 'app/src/main/java/com/forgeai/app', name), 'utf8'), await fs.readFile(path.join(repoRoot, 'apps/desktop/src-tauri/android-workspace', name), 'utf8'));
   }
   assert.match(rust, /register_android_plugin\("com\.forgeai\.app", "SafWorkspacePlugin"\)/);
-  assert.match(rust, /"editSnapshot" \| "chooseCopyDestination" \| "commitCopy" \| "cancelCopy"/);
+  assert.match(rust, /"editSnapshot" \| "chooseCopyDestination" \| "commitCopy" \| "cancelCopy" \| "recoverySnapshot" \| "discardRecovery"/);
+  const workspace = await fs.readFile(path.join(root, 'app/src/main/java/com/forgeai/app/SafWorkspacePlugin.kt'), 'utf8');
+  assert.match(workspace, /if \(plan.original\) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT/);
+  assert.match(workspace, /DocumentsContract.getDocumentId\(uri\) != plan.sourceId/);
+  assert.match(workspace, /keepRecovery\(plan.sourceAuthority, plan.sourceId, before, plan.beforeHash\)/);
+  assert.match(workspace, /stream.channel.tryLock\(\)/);
+  assert.match(workspace, /Os.fsync\(fd\)/);
   assert.equal((manifest.match(/android\.permission\.READ_CONTACTS/g) ?? []).length, 1);
   for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt']) {
     assert.equal(await fs.readFile(path.join(root, 'app/src/main/java/com/forgeai/app', name), 'utf8'), await fs.readFile(path.join(repoRoot, 'apps/desktop/src-tauri/android-device', name), 'utf8'));

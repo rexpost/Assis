@@ -21,6 +21,7 @@ export function SafWorkspacePanel() {
   const [error, setError] = useState<string | null>(null);
   const lock = useRef(true);
   const generation = useRef(0);
+  const viewVersion = useRef(0);
   useEffect(() => {
     const request = ++generation.current;
     void safWorkspace.status().then(result => {
@@ -42,15 +43,17 @@ export function SafWorkspacePanel() {
       if (key === 'safPermissionLost') { setSelected({ name: null, token: null }); setListing(null); setFile(null); setLines([]); setMatches(null); }
     } finally { lock.current = false; setBusy(false); }
   };
-  const reset = () => { setFolder('.'); setListing(null); setFile(null); setLines([]); setMatches(null); setNeedle(''); setFirst(1); };
+  const reset = () => { viewVersion.current++; setFolder('.'); setListing(null); setFile(null); setLines([]); setMatches(null); setNeedle(''); setFirst(1); };
   const openFolder = (path: string) => run(async () => {
+    viewVersion.current++;
     setListing(null); setFile(null); setLines([]); setMatches(null);
     if (!selected.token) throw new Error('safPermissionLost');
     const result = await safWorkspace.list(selected.token, path);
     setFolder(path); setListing(result);
   });
   const readPage = (path: string, start: number) => run(async () => {
-    setFile(null); setLines([]); setMatches(null);
+    viewVersion.current++;
+    setFile(path); setLines([]); setMatches(null); setFirst(start);
     if (!selected.token) throw new Error('safPermissionLost');
     const result = await safWorkspace.read(selected.token, path, start, pageSize);
     if (!result.lines) throw new Error('safUnavailable');
@@ -87,7 +90,14 @@ export function SafWorkspacePanel() {
         <button type="button" className="secondary-button" disabled={busy || agentBusy || !needle} onClick={() => void run(async () => { setMatches(null); if (!selected.token) throw new Error('safPermissionLost'); setMatches((await safWorkspace.search(selected.token, file, needle)).matches); })}>{t('safSearch')}</button>
         {matches !== null && <><p>{t('safMatchCount', { count: matches.length })}</p><pre dir="ltr" className="saf-preview">{matches.map(match => `${match.line}: ${safDisplay(match.text)}`).join('\n')}</pre></>}
       </>}
-      {file && <SafEditPanel key={`${selected.token}:${file}`} token={selected.token} path={file} disabled={busy || agentBusy} onBusyChange={setAgentBusy} />}
+      {file && <SafEditPanel key={`${selected.token}:${file}`} token={selected.token} path={file} disabled={busy || agentBusy} onBusyChange={setAgentBusy} onOriginalSaved={() => {
+        if (!selected.token) return;
+        const request = generation.current;
+        const version = viewVersion.current;
+        void safWorkspace.read(selected.token, file, first, pageSize).then(result => {
+          if (request === generation.current && version === viewVersion.current) { setLines(result.lines ?? []); setMatches(null); }
+        }).catch(reason => { if (request === generation.current && version === viewVersion.current) setError(safErrorKey(reason)); });
+      }} />}
       <SafAgentPanel key={selected.token} token={selected.token} disabled={busy || agentBusy} onBusyChange={setAgentBusy} />
     </>}
   </section>;

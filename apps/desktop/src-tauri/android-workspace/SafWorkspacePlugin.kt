@@ -8,6 +8,10 @@ import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.util.AtomicFile
+import android.system.Os
+import android.system.OsConstants
+import java.io.FileDescriptor
+import java.io.ByteArrayInputStream
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -52,9 +56,10 @@ class SafCopyArgs {
     var afterHash: String = ""
     var text: String = ""
     var ticket: String = ""
+    var overwriteOriginal: Boolean = false
 }
 
-/** Read-only source browser and separately reviewed new-copy export; no source writes. */
+/** Scoped source browser, copy export, and explicitly selected local document overwrite. */
 @TauriPlugin
 class SafWorkspacePlugin(private val host: Activity) : Plugin(host) {
     private val worker = Executors.newSingleThreadExecutor()
@@ -71,7 +76,9 @@ class SafWorkspacePlugin(private val host: Activity) : Plugin(host) {
     private data class CopyTarget(val uri: Uri, val id: String, val name: String)
     private data class CopyPlan(val ticket: String, val rootToken: String, val path: String,
         val sourceAuthority: String, val sourceId: String, val beforeHash: String, val afterHash: String,
-        val text: String, val createdAt: Long, val epoch: Long, val target: CopyTarget? = null)
+        val text: String, val createdAt: Long, val epoch: Long, val target: CopyTarget? = null, val original: Boolean = false)
+    private data class Recovery(val authority: String, val id: String, val text: String, val hash: String)
+    private val recoveryDir = File(host.noBackupFilesDir, "workspace-recovery-v1")
     private var copyPlan: CopyPlan? = null // worker thread only
     private var copyPickerTicket: String? = null // worker thread only; do not reuse before callback
     private val copyEpoch = AtomicLong(0)
@@ -373,6 +380,156 @@ class SafWorkspacePlugin(private val host: Activity) : Plugin(host) {
         if (!empty) throw Failure("safCopyDestination")
         return target
     }
+    // Only the Android system picker can authorize overwriting the exact
+    // selected original. No model-supplied URI or writable tree is accepted.
+    private fun originalTarget(uri: Uri, plan: CopyPlan): CopyTarget {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority != "com.android.externalstorage.documents" ||
+            uri.authority != plan.sourceAuthority || !DocumentsContract.isDocumentUri(host, uri) ||
+            DocumentsContract.isTreeUri(uri) || DocumentsContract.getDocumentId(uri) != plan.sourceId) throw Failure("safCopyDestination")
+        return resolver.query(uri, columns, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) throw Failure("safCopyDestination")
+            val id = cursor.getString(0)
+            val name = cursor.getString(1) ?: throw Failure("safCopyDestination")
+            val mime = cursor.getString(2)
+            val flags = cursor.getInt(3)
+            if (id != plan.sourceId || !SafPolicy.validName(name) || mime == null || mime == DocumentsContract.Document.MIME_TYPE_DIR ||
+                (flags and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT) != 0 ||
+                (flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) == 0 || cursor.moveToNext()) throw Failure("safCopyDestination")
+            CopyTarget(uri, plan.sourceId, name)
+        } ?: throw Failure("safCopyDestination")
+    }
+    private fun recoveryFile(authority: String, id: String): AtomicFile =
+        AtomicFile(File(recoveryDir, hash("$authority:$id") + ".json"))
+    private fun recoveryPresent(file: AtomicFile): Boolean = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
+    private fun loadRecovery(authority: String, id: String): Recovery? {
+        val file = recoveryFile(authority, id)
+        if (!recoveryPresent(file)) return null
+        val bytes = file.readFully()
+        require(bytes.size <= 262144)
+        val data = JSONObject(bytes.toString(Charsets.UTF_8))
+        val value = Recovery(data.getString("authority"), data.getString("id"), data.getString("text"), data.getString("hash"))
+        require(value.authority == authority && value.id == id && SafEditPolicy.hash(value.text) == value.hash)
+        return value
+    }
+    private fun keepRecovery(authority: String, id: String, text: String, digest: String) {
+        if (!recoveryDir.isDirectory && !recoveryDir.mkdirs()) throw Failure("safUnavailable")
+        // Never evict another file's recovery checkpoint automatically.
+        val entries = recoveryDir.listFiles() ?: throw Failure("safUnavailable")
+        if (entries.count { it.name.endsWith(".json") || it.name.endsWith(".bak") || it.name.endsWith(".new") } >= 32) throw Failure("safRecoveryPending")
+        val data = JSONObject().put("authority", authority).put("id", id).put("text", text).put("hash", digest)
+            .toString().toByteArray(Charsets.UTF_8)
+        require(data.size <= 262144)
+        val file = recoveryFile(authority, id)
+        if (recoveryPresent(file)) throw Failure("safRecoveryPending")
+        val stream = file.startWrite()
+        try { stream.write(data); stream.fd.sync(); file.finishWrite(stream) }
+        catch (error: Exception) { file.failWrite(stream); throw error }
+        val checked = loadRecovery(authority, id)
+        if (checked?.hash != digest) throw Failure("safUnavailable")
+    }
+    private fun recoveryIdentity(rootToken: String, path: String): Pair<String, String> {
+        val (selection, root) = root(rootToken)
+        val target = resolve(selection.uri, root, path, false)
+        if (target.folder || target.virtual || selection.uri.authority != "com.android.externalstorage.documents") throw Failure("safUnavailable")
+        return (selection.uri.authority ?: throw Failure("safUnavailable")) to target.id
+    }
+    private fun recoveryForeground(): Boolean {
+        val task = FutureTask<Boolean> { !host.isFinishing && !host.isDestroyed && host.hasWindowFocus() }
+        host.runOnUiThread(task)
+        return task.get(5, TimeUnit.SECONDS)
+    }
+    @Command
+    fun recoverySnapshot(invoke: Invoke) {
+        val args = invoke.parseArgs(SafArgs::class.java)
+        run(invoke, "recovery_snapshot", args.path) {
+            if (!recoveryForeground()) throw Failure("safCancelled")
+            val (authority, id) = recoveryIdentity(args.rootToken, args.path)
+            val saved = loadRecovery(authority, id)
+            if (saved == null) JSObject().apply { put("available", false) }
+            else {
+                val current = try {
+                    val source = copySource(args.path, args.rootToken)
+                    if (source.authority == authority && source.id == id) SafEditPolicy.hash(source.text) else null
+                } catch (ignored: Exception) { null }
+                if (!recoveryForeground()) throw Failure("safCancelled")
+                JSObject().apply { put("available", true); put("text", saved.text); put("hash", saved.hash); put("currentHash", current ?: JSONObject.NULL) }
+            }
+        }
+    }
+    @Command
+    fun discardRecovery(invoke: Invoke) {
+        val args = invoke.parseArgs(SafCopyArgs::class.java)
+        run(invoke, "recovery_discard", args.path) {
+            if (!recoveryForeground()) throw Failure("safCancelled")
+            val (authority, id) = recoveryIdentity(args.rootToken, args.path)
+            val checkpoint = loadRecovery(authority, id) ?: throw Failure("safCopyChanged")
+            if (checkpoint.hash != args.beforeHash || !recoveryForeground()) throw Failure("safCopyChanged")
+            val file = recoveryFile(authority, id)
+            file.delete()
+            if (recoveryPresent(file)) throw Failure("safUnavailable")
+            JSObject()
+        }
+    }
+    private fun descriptorText(fd: FileDescriptor): String {
+        val stat = Os.fstat(fd)
+        if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_nlink != 1L || stat.st_size !in 0L..SafEditPolicy.MAX_BYTES.toLong()) throw Failure("safCopyDestination")
+        val bytes = ByteArray(stat.st_size.toInt())
+        var offset = 0
+        while (offset < bytes.size) {
+            val count = Os.pread(fd, bytes, offset, bytes.size - offset, offset.toLong())
+            if (count <= 0) throw Failure("safCopyChanged")
+            offset += count
+        }
+        if (Os.pread(fd, ByteArray(1), 0, 1, bytes.size.toLong()) != 0 || Os.fstat(fd).st_size != stat.st_size) throw Failure("safCopyChanged")
+        return SafEditPolicy.read(ByteArrayInputStream(bytes))
+    }
+    private fun writeOriginal(plan: CopyPlan, selectedTarget: CopyTarget): JSObject {
+        val target = originalTarget(selectedTarget.uri, plan)
+        if (target != selectedTarget || !foregroundCopy(plan)) throw Failure("safCopyChanged")
+        val (selection, root) = root(plan.rootToken)
+        val source = resolve(selection.uri, root, plan.path, false)
+        if (source.id != plan.sourceId || selection.uri.authority != plan.sourceAuthority) throw Failure("safCopyChanged")
+        val sourceUri = DocumentsContract.buildDocumentUriUsingTree(selection.uri, source.id)
+        val originalStat = resolver.openFileDescriptor(sourceUri, "r")?.use { Os.fstat(it.fileDescriptor) } ?: throw Failure("safCopyDestination")
+        val descriptor = resolver.openFileDescriptor(target.uri, "rw") ?: throw Failure("safCopyDestination")
+        var attempted = false
+        var restoring = false
+        try {
+            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { stream ->
+                val fd = descriptor.fileDescriptor
+                val stat = Os.fstat(fd)
+                if (stat.st_dev != originalStat.st_dev || stat.st_ino != originalStat.st_ino) throw Failure("safCopyChanged")
+                val lock = stream.channel.tryLock() ?: throw Failure("safCopyChanged")
+                try {
+                    val before = descriptorText(fd)
+                    SafEditPolicy.verifiedChange(before, plan.beforeHash, plan.text, plan.afterHash)
+                    val checkpoint = loadRecovery(plan.sourceAuthority, plan.sourceId)
+                    restoring = SafEditPolicy.restoringCheckpoint(checkpoint?.text, checkpoint?.hash, plan.text, plan.afterHash)
+                    if (!restoring) keepRecovery(plan.sourceAuthority, plan.sourceId, before, plan.beforeHash)
+                    log("overwrite_original", target.id, "approved")
+                    if (!foregroundCopy(plan) || SafEditPolicy.hash(descriptorText(fd)) != plan.beforeHash) throw Failure("safCopyChanged")
+                    val bytes = SafEditPolicy.encode(plan.text)
+                    attempted = true
+                    var offset = 0
+                    while (offset < bytes.size) {
+                        val count = Os.pwrite(fd, bytes, offset, bytes.size - offset, offset.toLong())
+                        if (count <= 0) throw Failure("safRecoveryFailed")
+                        offset += count
+                    }
+                    Os.ftruncate(fd, bytes.size.toLong())
+                    Os.fsync(fd)
+                    if (SafEditPolicy.hash(descriptorText(fd)) != plan.afterHash) throw Failure("safRecoveryFailed")
+                } finally { lock.release() }
+            }
+            val checked = copySource(plan.path, plan.rootToken)
+            if (checked.authority != plan.sourceAuthority || checked.id != plan.sourceId || SafEditPolicy.hash(checked.text) != plan.afterHash) throw Failure("safRecoveryFailed")
+            if (restoring) recoveryFile(plan.sourceAuthority, plan.sourceId).delete()
+            return JSObject().apply { put("name", target.name); put("hash", plan.afterHash); put("original", true) }
+        } catch (error: Exception) {
+            if (attempted) throw Failure("safRecoveryFailed")
+            throw error
+        } finally { clearCaches() }
+    }
     @Command
     fun chooseCopyDestination(invoke: Invoke) {
         val args = invoke.parseArgs(SafCopyArgs::class.java)
@@ -388,12 +545,14 @@ class SafWorkspacePlugin(private val host: Activity) : Plugin(host) {
                 SafEditPolicy.verifiedChange(source.text, args.beforeHash, args.text, args.afterHash)
                 val ticket = UUID.randomUUID()
                 val plan = CopyPlan(ticket.toString(), args.rootToken, args.path, source.authority, source.id,
-                    args.beforeHash, args.afterHash, args.text, SystemClock.elapsedRealtime(), epoch)
+                    args.beforeHash, args.afterHash, args.text, SystemClock.elapsedRealtime(), epoch, original = args.overwriteOriginal)
                 if (!foregroundCopy(plan)) throw Failure("safCancelled")
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, SafEditPolicy.suggestedName(source.name, ticket))
+                if (plan.original && source.authority != "com.android.externalstorage.documents") throw Failure("safCopyDestination")
+                val intent = Intent(if (plan.original) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType(if (plan.original) "*/*" else "application/octet-stream")
                     .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                if (!plan.original) intent.putExtra(Intent.EXTRA_TITLE, SafEditPolicy.suggestedName(source.name, ticket))
                 copyPlan = plan
                 copyPickerTicket = plan.ticket
                 host.runOnUiThread {
@@ -433,12 +592,12 @@ class SafWorkspacePlugin(private val host: Activity) : Plugin(host) {
                 val grants = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 if ((result.data?.flags ?: 0) and grants != grants) throw Failure("safCopyDestination")
                 verifyCopySource(plan)
-                val target = copyTarget(uri, plan)
+                val target = if (plan.original) originalTarget(uri, plan) else copyTarget(uri, plan)
                 // No data is written in the picker callback. The UI displays the
                 // returned destination and requests a separate foreground approval.
                 log("copy_destination", target.id, "completed")
                 copyPlan = plan.copy(target = target, createdAt = SystemClock.elapsedRealtime())
-                invoke.resolve(JSObject().apply { put("ticket", plan.ticket); put("name", target.name); put("location", target.id); put("hash", plan.afterHash) })
+                invoke.resolve(JSObject().apply { put("ticket", plan.ticket); put("name", target.name); put("location", target.id); put("hash", plan.afterHash); put("original", plan.original) })
             } catch (error: Exception) {
                 try { log("copy_destination", plan?.path ?: ".", "failed") } catch (ignored: Exception) { /* Preserve original failure. */ }
                 invoke.reject(when (error) {
@@ -459,6 +618,7 @@ class SafWorkspacePlugin(private val host: Activity) : Plugin(host) {
             copyPlan = null // single use, including a failed or stale approval
             if (args.ticket != plan.ticket || !foregroundCopy(plan)) throw Failure("safCancelled")
             verifyCopySource(plan)
+            if (plan.original) return@run writeOriginal(plan, selectedTarget)
             val target = copyTarget(selectedTarget.uri, plan)
             if (target != selectedTarget || !foregroundCopy(plan)) throw Failure("safCopyChanged")
             log("export_copy", target.id, "approved")
