@@ -9,6 +9,12 @@ import { fetchSavedModels } from './modelService';
 
 export function ModelPicker({ profile, sessionId, currentModel, onClose }: { profile: ProviderProfile; sessionId: string; currentModel: string; onClose: () => void }) {
   const { t } = useTranslation();
+  const dialogRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    dialogRef.current?.focus();
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
   const [models, setModels] = useState<ModelInfo[]>(() => modelCache.get(profile) ?? []);
   const [query, setQuery] = useState('');
   const [manual, setManual] = useState(currentModel);
@@ -55,7 +61,7 @@ export function ModelPicker({ profile, sessionId, currentModel, onClose }: { pro
     return [...known.values()].filter(item => `${item.id} ${item.name}`.toLowerCase().includes(q)).sort((a, b) => Number(favorites.includes(b.id)) - Number(favorites.includes(a.id)) || Number(recents.includes(b.id)) - Number(recents.includes(a.id)) || a.name.localeCompare(b.name));
   }, [models, query, favorites, recents]);
   return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="model-picker" role="dialog" aria-modal="true" aria-label={t('selectModel')} onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
+    <section ref={dialogRef} tabIndex={-1} className="model-picker" role="dialog" aria-modal="true" aria-label={t('selectModel')} onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
       <header className="modal-header"><div><h2>{t('selectModel')}</h2><p>{profile.name}</p></div><button className="icon-button" onClick={onClose} aria-label={t('close')}><X size={20} /></button></header>
       <div className="model-picker-controls">
         <label className="form-field"><span>{t('modelScope')}</span><select value={scope} onChange={event => setScope(event.target.value as 'chat' | 'profile')}><option value="chat">{t('modelThisChat')}</option><option value="profile">{t('modelForProfile')}</option></select></label>

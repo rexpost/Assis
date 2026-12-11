@@ -61,11 +61,13 @@ for (const width of widths) {
         await expect(page.getByRole('dialog', { name: language === 'fa' ? 'تنظیمات' : 'Settings' })).toBeVisible();
         await capture(page, testInfo, `settings-${suffix}`);
         await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: language === 'fa' ? 'تنظیمات' : 'Settings' })).toHaveCount(0);
 
         await page.locator('.topbar-model-button').click();
         await expect(page.getByRole('dialog', { name: language === 'fa' ? 'انتخاب مدل' : 'Select a model' })).toBeVisible();
         await capture(page, testInfo, `model-picker-${suffix}`);
         await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: language === 'fa' ? 'انتخاب مدل' : 'Select a model' })).toHaveCount(0);
 
         await page.locator('.attachment-controls input[type="file"]').first().setInputFiles({ name: 'visual-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('Visual attachment fixture. '.repeat(40)) });
         await expect(page.locator('.attachment-chip')).toContainText('visual-fixture.txt', { timeout: 15000 });

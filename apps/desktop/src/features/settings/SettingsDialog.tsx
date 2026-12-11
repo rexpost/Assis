@@ -27,6 +27,12 @@ function sameEndpoint(a: ProviderProfile, b: ProviderProfile) {
 }
 export function SettingsDialog() {
   const { t, i18n } = useTranslation();
+  const dialogRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    dialogRef.current?.focus();
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
   const settings = useAppStore(state => state.settings);
   const patchSettings = useAppStore(state => state.patchSettings);
   const upsertProfile = useAppStore(state => state.upsertProfile);
@@ -242,7 +248,7 @@ export function SettingsDialog() {
     loadDraft({ ...saved, id: crypto.randomUUID(), name: t('profileCopyName', { name: saved.name }), secretRef: undefined, customHeaders: { ...saved.customHeaders } });
   };
   return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
-    <section className="settings-modal" role="dialog" aria-modal="true" aria-label={t('settings')} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
+    <section ref={dialogRef} tabIndex={-1} className="settings-modal" role="dialog" aria-modal="true" aria-label={t('settings')} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
       <header className="modal-header"><div><h2>{t('settings')}</h2><p>{t('networkHint')}</p></div><button className="icon-button" onClick={close} disabled={busy} aria-label={t('close')}><X size={19} /></button></header>
       <div className="settings-grid">
         <div className="settings-content">
