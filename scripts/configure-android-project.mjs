@@ -160,7 +160,7 @@ for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt',
 }
 for (const [folder, filename, content] of [
   ['values', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">Unlock ForgeAI saved credentials</string></resources>'],
-  ['values-fa', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">باز کردن قفل اطلاعات ورود ذخیره‌شده فورج‌اِی‌آی</string></resources>'],
+  ['values-fa', 'forge_secure_strings.xml', '<resources><string name="app_name">فورج‌ای‌آی</string><string name="main_activity_title">فورج‌ای‌آی</string><string name="forge_secure_prompt">باز کردن قفل اطلاعات ورود ذخیره‌شده فورج‌اِی‌آی</string></resources>'],
   ['xml', 'forge_data_extraction.xml', '<data-extraction-rules><cloud-backup><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></cloud-backup><device-transfer><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></device-transfer></data-extraction-rules>'],
   ['xml', 'forge_backup.xml', '<full-backup-content><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></full-backup-content>'],
 ]) {

@@ -44,6 +44,10 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(kotlin, /class SecureStorePlugin/);
   assert.match(kotlin, /noBackupFilesDir/);
   assert.match(kotlin, /AES\/GCM\/NoPadding/);
+  const persian = await fs.readFile(path.join(root, 'app/src/main/res/values-fa/forge_secure_strings.xml'), 'utf8');
+  for (const name of ['app_name', 'main_activity_title', 'forge_secure_prompt']) {
+    assert.equal((persian.match(new RegExp('<string name="' + name + '">[^<]+</string>', 'g')) ?? []).length, 1, 'Missing or duplicate Persian resource: ' + name);
+  }
   const rules = await fs.readFile(path.join(root, 'app/src/main/res/xml/forge_data_extraction.xml'), 'utf8');
   assert.match(rules, /<cloud-backup>.*<exclude/);
   assert.match(rules, /<device-transfer>.*<exclude/);
