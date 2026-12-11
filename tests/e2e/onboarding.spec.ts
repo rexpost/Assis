@@ -26,7 +26,7 @@ test('first-run demo opens in one tap', async ({ page }) => {
   await page.getByTestId('onboarding-demo').click();
   await expect(page.getByText('Interactive demo')).toBeVisible();
   await expect(page.getByText('Permission required')).toBeVisible();
-  await expect(page.getByText('src/greeting.ts', { exact: true })).toBeVisible();
+  await expect(page.locator('.diff-file').getByText('src/greeting.ts', { exact: true })).toBeVisible();
 });
 
 for (const language of languages) {
@@ -65,10 +65,10 @@ test('settings opens in the simple view and keeps technical controls under Advan
   await page.locator('.chat-topbar').getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog.getByRole('combobox', { name: 'Choose a provider preset' })).toBeVisible();
-  await expect(dialog.getByLabel('API key')).toBeVisible();
+  await expect(dialog.getByLabel('API key', { exact: true })).toBeVisible();
   await expect(dialog.getByLabel('Model name')).toBeVisible();
   await expect(dialog.locator('details.settings-advanced')).not.toHaveAttribute('open', '');
-  await expect(dialog.locator('input[type="number"]')).toHaveCount(0);
+  await expect(dialog.getByLabel('Maximum output tokens', { exact: true })).not.toBeVisible();
   await dialog.locator('details.settings-advanced > summary').click();
   await expect(dialog.getByLabel('Maximum output tokens')).toBeVisible();
 });

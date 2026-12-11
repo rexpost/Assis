@@ -31,19 +31,20 @@ async function seedLongHistory(page: Page) {
 
 test('long streaming response does not pull the reader back to the bottom', async ({ page }) => {
   await seedLongHistory(page);
-  const scroller = page.locator('.virtuoso-scroller');
+  const scroller = page.locator('.virtual-timeline');
   await expect(scroller).toBeVisible();
-  await scroller.evaluate(element => { element.scrollTop = 0; });
   const input = page.locator('.composer-box textarea');
   await input.fill('Write a long answer while I read older messages.');
   await page.locator('.send-button').click();
-  await expect(page.locator('.message-assistant:last-child .stream-text')).toContainText('chunk-', { timeout: 10000 });
+  await expect(page.locator('.message-assistant').last().locator('.markdown-body')).toContainText('chunk-', { timeout: 10000 });
   await scroller.evaluate(element => { element.scrollTop = 0; });
   await expect(page.locator('.send-button:not(.stop-button)')).toBeVisible({ timeout: 20000 });
   const scrollTop = await scroller.evaluate(element => element.scrollTop);
   expect(scrollTop).toBeLessThan(120);
-  const response = await page.locator('.message-assistant:last-child .stream-text').innerText();
-  expect(response.length).toBeGreaterThan(5000);
+  await scroller.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const reply = page.locator('.message-assistant').last().locator('.markdown-body');
+  await expect(reply).toContainText('chunk-239');
+  await expect.poll(async () => (await reply.innerText()).length).toBeGreaterThan(5000);
 });
 
 test('session token budget warns and enforces the optional hard stop', async ({ page }) => {

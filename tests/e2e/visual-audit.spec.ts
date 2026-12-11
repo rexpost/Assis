@@ -74,7 +74,7 @@ for (const width of widths) {
         const input = page.locator('.composer-box textarea');
         await input.fill('Generate a long streaming answer for the visual audit.');
         await page.locator('.send-button').click();
-        await expect(page.locator('.message-assistant:last-child .stream-text')).toContainText('stream-');
+        await expect(page.locator('.message-assistant').last().locator('.markdown-body')).toContainText('stream-');
         await capture(page, testInfo, `streaming-${suffix}`);
 
         if (width <= 390) {
