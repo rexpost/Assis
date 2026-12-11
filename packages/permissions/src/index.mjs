@@ -1,19 +1,14 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { SecurityError } from './decision.mjs';
+export { SecurityError, PERMISSION_MODES, createPermissionState, transitionPermissionMode, evaluatePermission } from './decision.mjs';
 
-export const PERMISSION_MODES = Object.freeze(['plan', 'ask', 'auto-edit', 'auto-all']);
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 const SECRET_KEY = /(api.?key|token|secret|password|authorization|cookie|credential)/i;
 const SECRET_VALUE = /\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*|((?:sk|rk|pk)-[A-Za-z0-9_-]{12,})/gi;
 
-export class SecurityError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = 'SecurityError';
-    this.code = code;
-  }
-}
 
 function inside(root, target, caseInsensitive = process.platform === 'win32') {
   const a = caseInsensitive ? root.toLowerCase() : root;
@@ -120,49 +115,6 @@ export async function resolveWorkspacePath(workspaceRoot, requestedPath, options
     catch { throw new SecurityError('NOT_FOUND', 'Requested workspace path does not exist.'); }
   }
   return current;
-}
-
-export function createPermissionState({ workspaceId, mode = 'ask', autoAllOptIn = false, rules = [] }) {
-  if (!PERMISSION_MODES.includes(mode)) throw new SecurityError('INVALID_MODE', `Unknown permission mode: ${mode}`);
-  if (mode === 'auto-all' && autoAllOptIn !== true) throw new SecurityError('AUTO_ALL_OPT_IN_REQUIRED', 'Auto-all requires a separate explicit opt-in.');
-  if (typeof workspaceId !== 'string' || !workspaceId.trim()) throw new SecurityError('WORKSPACE_REQUIRED', 'A workspace identity is required.');
-  return { workspaceId, mode, autoAllOptIn, rules: [...rules] };
-}
-
-export function transitionPermissionMode(state, nextMode, { explicitAutoAllOptIn = false } = {}) {
-  if (!PERMISSION_MODES.includes(nextMode)) throw new SecurityError('INVALID_MODE', `Unknown permission mode: ${nextMode}`);
-  if (nextMode === 'auto-all' && explicitAutoAllOptIn !== true) {
-    throw new SecurityError('AUTO_ALL_OPT_IN_REQUIRED', 'Auto-all requires a separate explicit opt-in and warning acknowledgement.');
-  }
-  return { ...state, mode: nextMode, autoAllOptIn: nextMode === 'auto-all' };
-}
-
-function matchingRule(state, request) {
-  return state.rules.find((rule) => {
-    if (rule.workspaceId !== state.workspaceId) return false;
-    if (rule.effect !== 'allow' && rule.effect !== 'deny') return false;
-    if (rule.scope === 'tool') return rule.value === request.tool;
-    if (rule.scope === 'command') return request.commandHash && rule.value === request.commandHash;
-    return false;
-  });
-}
-
-/** Read-only tools are allowed in every mode; deny rules always override mode grants. */
-export function evaluatePermission(state, request) {
-  const readOnly = request.risk === 'read';
-  const deny = state.rules.find((rule) => rule.workspaceId === state.workspaceId &&
-    rule.effect === 'deny' && ((rule.scope === 'tool' && rule.value === request.tool) ||
-      (rule.scope === 'command' && request.commandHash && rule.value === request.commandHash)));
-  if (deny) return { decision: 'deny', reason: 'workspace-deny-rule' };
-  if (readOnly) return { decision: 'allow', reason: 'read-only' };
-  if (state.mode === 'plan') return { decision: 'deny', reason: 'plan-is-read-only' };
-
-  const rule = matchingRule(state, request);
-  if (rule?.effect === 'allow') return { decision: 'allow', reason: 'workspace-allow-rule' };
-  if (request.risk === 'dangerous') return { decision: 'confirm', reason: 'dangerous-operation' };
-  if (state.mode === 'auto-all' && state.autoAllOptIn) return { decision: 'allow', reason: 'auto-all-opt-in' };
-  if (state.mode === 'auto-edit' && request.risk === 'write') return { decision: 'allow', reason: 'auto-edit' };
-  return { decision: 'confirm', reason: 'user-approval-required' };
 }
 
 export function commandFingerprint(command) {
@@ -299,43 +251,136 @@ function stableJson(value) {
   return JSON.stringify(value);
 }
 
-export async function appendAuditEvent(logPath, event) {
-  await fs.mkdir(path.dirname(logPath), { recursive: true });
-  let previousHash = 'GENESIS';
-  try {
-    const content = await fs.readFile(logPath, 'utf8');
-    const lines = content.trim().split('\n').filter(Boolean);
-    if (lines.length) previousHash = JSON.parse(lines.at(-1)).hash;
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-  }
-  const safeEvent = redactAuditValue({ ...event, timestamp: event.timestamp ?? new Date().toISOString() });
-  const payload = { previousHash, event: safeEvent };
-  const hash = createHash('sha256').update(stableJson(payload)).digest('hex');
-  const record = JSON.stringify({ ...payload, hash }) + '\n';
-  const handle = await fs.open(logPath, 'a', 0o600);
-  try { await handle.write(record); await handle.sync(); }
-  finally { await handle.close(); }
-  return hash;
-}
+// A session's audit file is intentionally small, private and separate from the
+// workspace. Never extend an unverified chain or silently repair a torn write.
+const MAX_AUDIT_BYTES = 4 * 1024 * 1024;
+const MAX_AUDIT_RECORD_BYTES = 64 * 1024;
+const auditQueues = new Map();
+const safeOpenFlags = (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0);
+const auditError = code => new SecurityError(code, code);
+const genesis = () => ({ valid: true, entries: 0, lastHash: 'GENESIS' });
 
-export async function verifyAuditLog(logPath) {
-  let content;
-  try { content = await fs.readFile(logPath, 'utf8'); }
-  catch (error) {
-    if (error?.code === 'ENOENT') return { valid: true, entries: 0, lastHash: 'GENESIS' };
-    throw error;
-  }
+function checkAuditContent(content) {
   let previousHash = 'GENESIS';
   let entries = 0;
-  for (const line of content.split('\n').filter(Boolean)) {
+  if (!content) return genesis();
+  if (!content.endsWith('\n')) return { valid: false, entries, reason: 'incomplete-record' };
+  for (const line of content.slice(0, -1).split('\n')) {
+    if (!line || Buffer.byteLength(line) > MAX_AUDIT_RECORD_BYTES) return { valid: false, entries, reason: 'invalid-record' };
     let record;
     try { record = JSON.parse(line); } catch { return { valid: false, entries, reason: 'invalid-json' }; }
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        Object.keys(record).sort().join(',') !== 'event,hash,previousHash' ||
+        !record.event || typeof record.event !== 'object' || Array.isArray(record.event) ||
+        typeof record.hash !== 'string' || !/^[a-f0-9]{64}$/.test(record.hash)) {
+      return { valid: false, entries, reason: 'invalid-record' };
+    }
     if (record.previousHash !== previousHash) return { valid: false, entries, reason: 'broken-chain' };
-    const expected = createHash('sha256').update(stableJson({ previousHash, event: record.event })).digest('hex');
+    let expected;
+    try { expected = createHash('sha256').update(stableJson({ previousHash, event: record.event })).digest('hex'); }
+    catch { return { valid: false, entries, reason: 'invalid-record' }; }
     if (record.hash !== expected) return { valid: false, entries, reason: 'hash-mismatch' };
     previousHash = record.hash;
     entries += 1;
   }
   return { valid: true, entries, lastHash: previousHash };
+}
+
+function checkAuditStat(stat) {
+  if (!stat.isFile() || stat.nlink !== 1) throw auditError('AUDIT_UNSAFE_FILE');
+  if (stat.size > MAX_AUDIT_BYTES) throw auditError('AUDIT_SIZE_LIMIT');
+}
+
+async function openAuditFile(logPath, writable) {
+  let before;
+  try { before = await fs.lstat(logPath); }
+  catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+    if (!writable) return null;
+  }
+  if (before) checkAuditStat(before);
+  const flags = writable ? fsConstants.O_RDWR | fsConstants.O_APPEND : fsConstants.O_RDONLY;
+  // Exclusive creation avoids following a newly planted link when the path
+  // was absent. NOFOLLOW and identity checks protect existing files where supported.
+  const handle = await fs.open(logPath, flags | safeOpenFlags |
+    (before ? 0 : fsConstants.O_CREAT | fsConstants.O_EXCL), 0o600);
+  try {
+    const opened = await handle.stat();
+    checkAuditStat(opened);
+    const current = await fs.lstat(logPath);
+    checkAuditStat(current);
+    if (current.dev !== opened.dev || current.ino !== opened.ino ||
+        (before && (before.dev !== opened.dev || before.ino !== opened.ino))) throw auditError('AUDIT_UNSAFE_FILE');
+    return handle;
+  } catch (error) { await handle.close(); throw error; }
+}
+
+async function readAuditContent(handle) {
+  const before = await handle.stat();
+  checkAuditStat(before);
+  const buffer = Buffer.alloc(before.size + 1);
+  let offset = 0;
+  while (offset < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+    if (!bytesRead) break;
+    offset += bytesRead;
+  }
+  const after = await handle.stat();
+  checkAuditStat(after);
+  if (offset !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) throw auditError('AUDIT_CHANGED');
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, offset)); }
+  catch { throw auditError('AUDIT_INVALID_UTF8'); }
+}
+
+async function appendVerifiedAuditEvent(logPath, event) {
+  // Exclusive lock also rejects cooperating writers in another process. A
+  // crash may leave this lock behind: do not auto-steal it or guess ownership.
+  const lockPath = `${logPath}.lock`;
+  let lock;
+  try { lock = await fs.open(lockPath, 'wx', 0o600); }
+  catch (error) { if (error?.code === 'EEXIST') throw auditError('AUDIT_BUSY'); throw error; }
+  try {
+    if (!event || typeof event !== 'object' || Array.isArray(event)) throw auditError('AUDIT_INVALID_EVENT');
+    // Normalize to the actual persisted JSON representation before hashing.
+    const safeEvent = JSON.parse(JSON.stringify(redactAuditValue({ ...event, timestamp: event.timestamp ?? new Date().toISOString() })));
+    const handle = await openAuditFile(logPath, true);
+    try {
+      const content = await readAuditContent(handle);
+      const verification = checkAuditContent(content);
+      if (!verification.valid) throw auditError('AUDIT_INVALID_CHAIN');
+      const payload = { previousHash: verification.lastHash, event: safeEvent };
+      const hash = createHash('sha256').update(stableJson(payload)).digest('hex');
+      const record = JSON.stringify({ ...payload, hash }) + '\n';
+      const size = Buffer.byteLength(record);
+      if (size > MAX_AUDIT_RECORD_BYTES || Buffer.byteLength(content) + size > MAX_AUDIT_BYTES) throw auditError('AUDIT_SIZE_LIMIT');
+      await handle.writeFile(record, 'utf8');
+      await handle.sync();
+      return hash;
+    } finally { await handle.close(); }
+  } finally {
+    try { await lock.close(); } finally { await fs.unlink(lockPath); }
+  }
+}
+
+export async function appendAuditEvent(logPath, event) {
+  const absolute = path.resolve(logPath);
+  await fs.mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
+  const canonical = path.join(await fs.realpath(path.dirname(absolute)), path.basename(absolute));
+  const key = process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+  const previous = auditQueues.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(() => appendVerifiedAuditEvent(canonical, event));
+  auditQueues.set(key, next);
+  try { return await next; }
+  finally { if (auditQueues.get(key) === next) auditQueues.delete(key); }
+}
+
+export async function verifyAuditLog(logPath) {
+  let handle;
+  try {
+    handle = await openAuditFile(logPath, false);
+    return handle ? checkAuditContent(await readAuditContent(handle)) : genesis();
+  } catch (error) {
+    if (error instanceof SecurityError) return { valid: false, entries: 0, reason: error.code };
+    throw error;
+  } finally { if (handle) await handle.close(); }
 }

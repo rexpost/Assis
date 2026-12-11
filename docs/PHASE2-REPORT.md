@@ -65,3 +65,37 @@ See [`docs/DELIVERY-TESTS.md`](./DELIVERY-TESTS.md) for exact commands and manua
 ## Release decision
 
 **Do not release Phase 2 as a real coding agent yet.** This archive is a useful security-policy starting point, not a completed desktop coding agent. Complete the missing native boundary, tools, agent loop, UI and full test matrix before enabling any workspace mutation or command execution.
+
+## Final-candidate follow-up (partial)
+
+The host-side `agent-session.mjs` coordinator adds separated tool/review surfaces, bounded staged edits, single-use approvals, per-hunk selection, stale-content compare-and-swap and explicit undo. Its in-memory adapter fixture passed Node security tests. This is not a native adapter, durable audit/checkpoint store, agent loop or runnable workspace implementation. `tool-output.mjs` adds bounded text/search, ranges, hash markers and an isolated LRU; the LRU is not wired to real workspace I/O. The original safety release decision remains unchanged.
+
+## Foreground read-only Linux follow-up
+
+A descriptor-rooted Linux read/list adapter and an opt-in CLI read agent now exercise the existing permission kernel in Plan mode. The strict JSON tool protocol permits only list, range-read and literal single-file search. Every call is explicitly reviewed; the actual folder is pinned before confirmation. The new tests cover symlink rejection, traversal, root replacement, bounded I/O, approval/denial, cancellation, repeated calls, terminal escaping and a real private hash-chained audit with a mocked provider. No native desktop/Android mutation or command runner is exposed. Windows and Android containment, full UI, remote pairing, atomic native CAS and full CI/device acceptance remain required before release. See the latest follow-up in STAGE-C-REPORT.md.
+
+## Read-only Android candidate follow-up
+
+The shared strict read-agent protocol and permission evaluator are now usable in the Android WebView without Node APIs. The separate Settings assistant uses Plan mode and exact human approval for each list/read/search action, with a second native SAF boundary, bounded outputs and metadata-only audit. Manual browsing is local-only; an explicitly approved agent read may transfer content to the configured provider. No native writes, execution, remote pairing or device tools are implemented here. Android plugin compilation, real-device confirmation, provider integration and E2E are **unverified**. This does not complete Phase 2.
+
+## Private-copy edit agent follow-up
+
+The opt-in Linux interactive CLI `--edit-copy` now runs the strict model tool loop in Ask mode, stages edits on a bounded private memory overlay, shows the exact old and new text per hunk, and requires a separate export decision after optional reverse-order checkpoint undo. It can write actual changed copies into a fresh private directory without overwriting existing source files. A source hash recheck rejects already-stale exports. This is intentionally not an in-place native filesystem CAS, Windows/Android executor, or a full desktop UI. The default CLI workspace and Android protocol remain read-only. See the latest STAGE-C-REPORT entry for the executed tests and unresolved acceptance gates.
+
+
+## Observed-version hunk review and Android private-copy follow-up
+
+Shared edit staging now requires an exact SHA-256 version and UTF-16 hunk offsets within a complete previously delivered read for that version. Truncated results do not authorize an edit; mutations invalidate observed ranges. The shared text policy rejects malformed Unicode and preserves original line endings and BOM. Local CLI and one-file SAF private overlays use per-hunk review, bounded tool output, metadata audit and explicit reverse undo. The Android Settings editor adds a separately confirmed, native-verified export to a new empty local document selected by the system picker, not an in-place source rewrite. General multi-file native writes, atomic provider CAS, unrestricted sandboxed command execution and full desktop/device agent integration remain incomplete. See the latest STAGE-C-REPORT entry and Android acceptance checklist.
+
+## Optional Linux command sandbox follow-up
+
+The new explicit `--edit-copy-sandbox` mode adds reviewed argv-based commands against a private read-only snapshot of 1–8 already observed, version-pinned text files. Existing command inspection and Ask permission checks are retained. The trusted rootless Bubblewrap path requires an isolation probe before any model-requested command, and never falls back to unsandboxed execution. It does not expose the original workspace, network, host home or credentials, but root-administered system program directories are visible. It is not a full desktop/Windows/Android execution implementation. Portable parsing, snapshot and approval tests passed; the actual Linux sandbox acceptance test is unverified in the current root container without Bubblewrap. See STAGE-C-REPORT.md for exact commands, resource limits and limitations.
+
+## Permission and Node audit integrity follow-up
+
+Dangerous requests now require fresh confirmation even with an allow rule or Auto-all; invalid risk, state and rule values fail closed. Private session audit appenders serialize, reject cooperating concurrent cross-process writers and verify the full bounded chain before appending. Malformed/torn records, unsafe file destinations and size violations stop logging rather than being silently repaired. These changes do not deliver persistent permission-rule management or a native audit UI. See STAGE-C-REPORT.md for tests and trust/recovery limitations.
+
+
+## Desktop remote workspace follow-up
+
+The native desktop Settings UI now exposes the existing read-only remote workspace and model loop with an explicit HTTPS pairing and separate local/host review. The authenticated host audit accepts bounded, validated client metadata, identified separately from real host operations; Android local audit remains intact. The TLS host/client and manual-review tests passed, including denial, bad metadata and stale session replacement. No local desktop native mutation or general command runner is exposed. This does not complete Phase 2; see the consolidated STAGE-C-REPORT.md for the outstanding requirements and verification.
