@@ -127,6 +127,19 @@ if (signingEnabled) {
     const open = gradle.indexOf('{', buildTypes);
     gradle = `${gradle.slice(0, open + 1)}\n        getByName("release") { signingConfig = signingConfigs.getByName("forgeAiRelease") }${gradle.slice(open + 1)}`;
   }
+} else {
+  // Use an optimized release build signed by the local testing key.
+  const releaseBlock = /getByName\("release"\)\s*\{/m;
+  const signing = 'signingConfig = signingConfigs.getByName("debug")';
+  if (!releaseBlock.test(gradle)) throw new Error('Could not locate Android release build type.');
+  const match = releaseBlock.exec(gradle);
+  const open = match.index + match[0].length - 1;
+  const close = findMatchingBrace(gradle, open);
+  const body = gradle.slice(open + 1, close);
+  if (!body.includes(signing)) {
+    if (/\bsigningConfig\s*=/.test(body)) throw new Error('Unexpected release signing configuration.');
+    gradle = `${gradle.slice(0, open + 1)}\n            ${signing}\n${gradle.slice(open + 1)}`;
+  }
 }
 
 // Source is checked in outside gen/android so Tauri init cannot erase it.

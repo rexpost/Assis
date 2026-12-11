@@ -53,3 +53,26 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 2
+
+  retire-obsolete-android-fix:
+    name: Retire obsolete Android fix branch
+    if: github.repository == 'rexpost/Assis' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'eade6ab8b298da5d009f6f191c3f8aa64781fd76'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: true
+          fetch-depth: 1
+      - name: Delete only the unchanged obsolete branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/heads/fix/android-release-build-size
+          expected=bf9ad4ce833d5626bcde665fbb9b4334384bd816
+          actual=$(git ls-remote --heads origin "$ref" | cut -f1)
+          if [[ -z "$actual" ]]; then exit 0; fi
+          [[ "$actual" == "$expected" ]] || { echo 'Branch moved; refusing deletion.' >&2; exit 1; }
+          git push --force-with-lease="$ref:$expected" origin ":$ref"

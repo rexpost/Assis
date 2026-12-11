@@ -2,20 +2,99 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags:
-      - 'v*.*.*'
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Stable version already synchronized in package.json (e.g. 0.1.1)'
+        required: true
+        type: string
+      verify_only:
+        description: 'Build and validate installers without creating a tag or Release'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+env:
+  CARGO_NET_RETRY: 5
+  CARGO_HTTP_TIMEOUT: 120
+
 concurrency:
-  group: forgeai-release-${{ github.ref }}
+  group: forgeai-release
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && github.event.before == 'eade6ab8b298da5d009f6f191c3f8aa64781fd76')
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      code: ${{ steps.version.outputs.code }}
+      previous: ${{ steps.version.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Validate version, source and unused release tag
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.version }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo 'Manual release must use main.' >&2; exit 1; }
+            version="$REQUESTED"
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            version=$(node -p "require('./package.json').version")
+          else
+            version="${GITHUB_REF_NAME#v}"
+            git merge-base --is-ancestor HEAD origin/main
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]] || [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$VERIFY_ONLY" == true ]]; then
+            version_json=$(node scripts/version.mjs check "$version")
+            printf 'version=%s\ntag=v%s\ncode=%s\nprevious=\n' \
+              "$(jq -r '.version' <<< "$version_json")" "$version" "$(jq -r '.code' <<< "$version_json")" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/version.mjs release "$version"
+            tag="v$version"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && git show-ref --verify --quiet "refs/tags/$tag"; then
+              echo 'Tag already exists; refusing overwrite.' >&2; exit 1
+            fi
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -se --arg tag "$tag" 'all(.[][]; .tag_name != $tag)' >/dev/null
+          fi
+      - name: Install dependencies
+        run: npm ci --fetch-retries=4 --fetch-retry-mintimeout=15000 --fetch-retry-maxtimeout=120000
+      - name: Lint, typecheck, unit and i18n
+        run: npm run i18n:check && npm run lint && npm run typecheck && npm test
+      - name: Security and build-preparation tests
+        run: node --test tests/security/*.test.mjs tests/build/*.test.mjs
+      - name: Isolated TypeScript crypto and locale tests
+        run: node --experimental-strip-types --test tests/isolated/*.test.mjs
+      - name: JVM Android policy tests (no emulator)
+        run: bash scripts/test-android-policies.sh
+      - name: Install Chromium
+        run: node scripts/retry-download.mjs npx playwright install --with-deps chromium
+      - name: E2E (one complete run)
+        run: npm run test:e2e
+
   windows:
     name: Windows installer
+    needs: preflight
     runs-on: windows-latest
     permissions:
       contents: read
@@ -24,13 +103,14 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 1
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: '**/package*.json'
+          cache-dependency-path: package-lock.json
 
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -40,39 +120,11 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2.9.3
 
-      - name: Generate temporary lockfile if missing
-        shell: pwsh
-        run: |
-          if (!(Test-Path package-lock.json)) {
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          }
-
       - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Security policy tests
-        run: node --test tests/security/*.test.mjs
-
-      - name: Android build preparation tests
-        run: node --test tests/build/*.test.mjs
-
-      - name: i18n key parity
-        run: npm run i18n:check
-
-      - name: Vite build
-        run: npm run build
+        run: npm ci --fetch-retries=4 --fetch-retry-mintimeout=15000 --fetch-retry-maxtimeout=120000
 
       - name: Build Windows NSIS and MSI installers
-        run: npm run tauri:build -w @forge-ai/desktop -- --bundles nsis,msi
+        run: node scripts/retry-download.mjs npm run tauri:build -w @forge-ai/desktop -- --bundles nsis,msi
 
       - name: Collect Windows installers
         shell: pwsh
@@ -95,10 +147,11 @@ jobs:
           name: windows-installers
           path: artifacts/windows/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 2
 
   android:
     name: Android APK and AAB
+    needs: preflight
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -107,19 +160,27 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 1
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: '**/package*.json'
+          cache-dependency-path: package-lock.json
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6.2.0
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/configure-android-project.mjs', 'apps/desktop/src-tauri/tauri.conf.json') }}
+          restore-keys: gradle-${{ runner.os }}-
 
       - name: Set up Android SDK 36 and NDK
         uses: android-actions/setup-android@v4.0.4
@@ -152,36 +213,8 @@ jobs:
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
           test -d "$SDK_ROOT/ndk/30.0.16248370"
 
-      - name: Generate temporary lockfile if missing
-        shell: bash
-        run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
-
       - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Security policy tests
-        run: node --test tests/security/*.test.mjs
-
-      - name: Android build preparation tests
-        run: node --test tests/build/*.test.mjs
-
-      - name: i18n key parity
-        run: npm run i18n:check
-
-      - name: Vite build
-        run: npm run build
+        run: npm ci --fetch-retries=4 --fetch-retry-mintimeout=15000 --fetch-retry-maxtimeout=120000
 
       - name: Generate Android project
         run: npm run tauri:android:init -w @forge-ai/desktop -- --ci --skip-targets-install
@@ -194,12 +227,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: node scripts/android-signing.mjs
 
       - name: Prepare Android upload keystore
         if: steps.signing.outputs.enabled == 'true'
@@ -224,18 +252,30 @@ jobs:
 
       - name: Build signed APK and AAB for Play Store
         if: steps.signing.outputs.enabled == 'true'
-        run: npm run tauri:android:build -w @forge-ai/desktop -- --apk --aab --ci
+        run: node scripts/retry-download.mjs npm run tauri:android:build -w @forge-ai/desktop -- --apk --aab --ci
 
-      - name: Build installable debug-signed APK (no release secrets configured)
+      - name: Build optimized release APK (debug key; no release secrets configured)
         if: steps.signing.outputs.enabled != 'true'
-        run: npm run tauri:android:build -w @forge-ai/desktop -- --apk --debug --ci
+        run: node scripts/retry-download.mjs npm run tauri:android:build -w @forge-ai/desktop -- --apk --ci
+
+      - name: Android SDK API and lint checks (actual generated project)
+        shell: bash
+        working-directory: apps/desktop/src-tauri/gen/android
+        env:
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+        run: |
+          set -euo pipefail
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          node "$GITHUB_WORKSPACE/scripts/retry-download.mjs" ./gradlew ':app:lintUniversalRelease' --no-daemon
 
       - name: Collect Android artifacts
         shell: bash
         env:
           SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+          RELEASE_LABEL: ${{ needs.preflight.outputs.version }}
+          VERSION_CODE: ${{ needs.preflight.outputs.code }}
         run: |
-          RELEASE_LABEL="${GITHUB_REF_NAME//\//-}"
+          set -euo pipefail
           mkdir -p artifacts/android
           mapfile -t apks < <(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -print)
           if [ "${#apks[@]}" -ne 1 ]; then
@@ -243,6 +283,10 @@ jobs:
             printf '%s\n' "${apks[@]}"
             exit 1
           fi
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "${apks[0]}"
+          badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "${apks[0]}")
+          grep -F "versionCode='$VERSION_CODE'" <<< "$badging" >/dev/null
+          grep -F "versionName='$RELEASE_LABEL'" <<< "$badging" >/dev/null
           if [ "$SIGNING_ENABLED" = "true" ]; then
             cp "${apks[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}-release.apk"
             mapfile -t aabs < <(find apps/desktop/src-tauri/gen/android/app/build/outputs/bundle -type f -name '*.aab' -print)
@@ -251,6 +295,8 @@ jobs:
               printf '%s\n' "${aabs[@]}"
               exit 1
             fi
+            jarsigner -verify "${aabs[0]}" | tee "$RUNNER_TEMP/aab-signature.txt"
+            grep -F "jar verified." "$RUNNER_TEMP/aab-signature.txt" >/dev/null
             cp "${aabs[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}.aab"
           else
             cp "${apks[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}-debug-signed.apk"
@@ -262,49 +308,115 @@ jobs:
           name: android-packages
           path: artifacts/android/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 2
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/forgeai-upload.jks" apps/desktop/src-tauri/gen/android/keystore.properties
+
+  verify-artifacts:
+    name: Verify native installers (no publication)
+    needs: [preflight, windows, android]
+    if: (github.event_name == 'workflow_dispatch' && inputs.verify_only == true) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: windows-installers
+          path: release-assets
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: android-packages
+          path: release-assets
+      - name: Validate artifact set and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(bash scripts/release-assets.sh release-assets)
+          printf '%s\n' "$manifest" > release-assets/SHA256SUMS.txt
+          (cd release-assets && sha256sum --strict -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: verified-native-installers
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 2
 
   publish:
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.verify_only != true)
     name: Checksums and GitHub Release
-    needs:
-      - windows
-      - android
+    needs: [preflight, windows, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - name: Download Windows installers
         uses: actions/download-artifact@v8.0.2
         with:
           name: windows-installers
           path: release-assets
-
       - name: Download Android packages
         uses: actions/download-artifact@v8.0.2
         with:
           name: android-packages
           path: release-assets
-
-      - name: Generate SHA-256 checksums
+      - name: Generate and verify SHA-256 checksums
         shell: bash
         run: |
-          cd release-assets
-          find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
-          test -s SHA256SUMS.txt
+          set -euo pipefail
+          manifest=$(bash scripts/release-assets.sh release-assets)
+          printf '%s\n' "$manifest" > release-assets/SHA256SUMS.txt
+          (cd release-assets && sha256sum --strict -c SHA256SUMS.txt)
+      - name: Create new tag (manual) and publish new release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          PREVIOUS_TAG: ${{ needs.preflight.outputs.previous }}
+          SOURCE_SHA: ${{ github.sha }}
+          PUSHED_OBJECT: ${{ github.event.after }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: bash scripts/publish-release.sh
 
-      - name: Upload combined artifacts for manual workflow runs
-        uses: actions/upload-artifact@v7.0.2
+  rollback-tag:
+    name: Remove unpublished failed tag
+    needs: [preflight, windows, android, publish]
+    if: ${{ always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.publish.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
         with:
-          name: forgeai-release-assets
-          path: release-assets/*
-          if-no-files-found: error
-          retention-days: 30
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Remove only the unchanged unpublished triggering tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
+          PUSHED_OBJECT: ${{ github.event.after }}
+        run: bash scripts/rollback-release-tag.sh
 
-      - name: Publish GitHub Release for version tags
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v3.0.5
-        with:
-          tag_name: ${{ github.ref_name }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: release-assets/*
+  cleanup:
+    needs: publish
+    permissions:
+      actions: write
+    uses: ./.github/workflows/cleanup.yml
+    with:
+      release_run_id: ${{ format('{0}', github.run_id) }}

@@ -1,125 +1,104 @@
 # Releasing ForgeAI
 
-ForgeAI Windows and Android packages are built on GitHub-hosted runners. You do not need Rust, Visual Studio, Gradle, the Android SDK or Android Studio on your own computer.
+**Candidate only.** This pipeline is designed to build native Windows and Android packages on GitHub Actions, but the updated workflow and native source are unverified until the corresponding CI run succeeds. The native agent/device features described in the roadmap are not release-ready; see `STAGE-C-REPORT.md`.
 
-## 1. Create the GitHub repository
+## Version and release commands
 
-Install Git and GitHub CLI, then authenticate:
+Root `package.json` is the release version source. The offline version script synchronizes the desktop package, Tauri config, npm lockfile's app version metadata, and Cargo manifest/lockfile metadata. No dependency versions are changed. Android uses Tauri's documented `versionName` and `versionCode = major*1000000 + minor*1000 + patch`; the release job inspects the actual APK with `aapt` to confirm both. Stable versions only, with each release higher than existing stable tags; Windows MSI's major/minor bounds are also checked.
 
-```powershell
-gh auth login
-```
-
-From the ForgeAI repository root, create a private repository and push the current branch:
-
-```powershell
-gh repo create forge-ai --private --source . --remote origin --push
-```
-
-If the GitHub repository already exists, add it as the remote and push:
-
-```powershell
-git remote add origin https://github.com/<OWNER>/forge-ai.git
-git push -u origin HEAD
-```
-
-The CI workflow creates and commits `package-lock.json` and `apps/desktop/src-tauri/Cargo.lock` on the first branch push if they are missing. For pull requests or first-run race conditions it creates a temporary npm lockfile before `npm ci`. If branch protection prevents the bot from pushing the generated lockfiles, allow the GitHub Actions bot to update lockfiles or use a trusted GitHub Codespace/runner with Node 22 and Rust stable to generate them. The commands are:
+From the real repository on `main`, after merging and verifying the candidate:
 
 ```bash
-npm install --package-lock-only
-cargo generate-lockfile --manifest-path apps/desktop/src-tauri/Cargo.toml
-git add package-lock.json apps/desktop/src-tauri/Cargo.lock
-git commit -m "build: add dependency lockfiles"
-git push
+git pull --ff-only origin main
+node scripts/version.mjs check
+node scripts/version.mjs bump 0.1.1  # example only; choose a NEW higher version
+node scripts/version.mjs check 0.1.1
+git add package.json package-lock.json apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json apps/desktop/src-tauri/Cargo.toml apps/desktop/src-tauri/Cargo.lock
+git commit -m "chore: release 0.1.1"
+git push origin main
+gh run list --workflow ci.yml --branch main --limit 3
 ```
 
-You do not need to install Rust on your own computer; run the Cargo command on the GitHub runner/Codespace if required.
+Once CI is green, choose **one** trigger (not both):
 
-## 2. Configure Android release signing (optional, recommended for Play Store)
+```bash
+git tag v0.1.1
+git push origin refs/tags/v0.1.1
+# OR: manual dispatch, no tag beforehand:
+# gh workflow run release.yml --ref main -f version=0.1.1
+```
 
-A release APK/AAB is signed with your upload keystore only when **all four** repository secrets exist. If any secret is missing, the workflow still creates a debug-signed APK that can be installed directly on a phone, but it does not create a Play Store AAB.
+Manual dispatch requires the version already committed to main and creates its tag only after both native builds pass. A tag-push run uses the tag created by the operator; on failure the rollback job attempts to remove that exact unchanged, unpublished tag. The publish script refuses to overwrite an existing release or tag in manual mode. Published release assets are never deleted by cleanup. If a job is cancelled, GitHub is unreachable or tag protection blocks deletion, automatic rollback may not finish; check `gh release list` and `git ls-remote --tags origin` before retrying. Do not delete an existing published release or reuse its version.
 
-Generate a keystore with JDK `keytool` (PowerShell):
+## Android signing (optional)
+
+Configure all four repository secrets for release APK and AAB signing. Only when all four are absent does the workflow build a clearly named debug-signed APK for sideloading, not Play Store submission. Partial configuration fails closed; the logs identify missing secret names, never values. The Android job attempts to remove its temporary signing files even if a build fails.
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded upload keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Upload key alias |
+| `ANDROID_KEY_PASSWORD` | Upload key password |
+
+Generate and store signing keys securely; never commit them. Example in PowerShell:
 
 ```powershell
 keytool -genkey -v -keystore "$env:USERPROFILE\forgeai-upload.jks" -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias forgeai-upload
-```
-
-Keep the `.jks` file and passwords private. Do not commit the keystore or Gradle signing properties.
-
-Encode the keystore as Base64 on Windows PowerShell:
-
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\forgeai-upload.jks")) | Set-Content -NoNewline "$env:USERPROFILE\forgeai-upload.jks.base64"
-```
-
-Add these exact secrets under **GitHub repository → Settings → Secrets and variables → Actions → New repository secret**:
-
-| Secret name | Value |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | Entire contents of `forgeai-upload.jks.base64` |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password entered in `keytool` |
-| `ANDROID_KEY_ALIAS` | `forgeai-upload` |
-| `ANDROID_KEY_PASSWORD` | Key password entered in `keytool` |
-
-You can also add them using GitHub CLI:
-
-```powershell
-Get-Content -Raw "$env:USERPROFILE\forgeai-upload.jks.base64" | gh secret set ANDROID_KEYSTORE_BASE64
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\forgeai-upload.jks")) | gh secret set ANDROID_KEYSTORE_BASE64
 gh secret set ANDROID_KEYSTORE_PASSWORD
 "forgeai-upload" | gh secret set ANDROID_KEY_ALIAS
 gh secret set ANDROID_KEY_PASSWORD
 ```
 
-The password commands prompt for the value when run without piped input. Never paste secrets into source files, workflow YAML, issues or commits.
+Debug APKs use the runner's debug key; different runs may not support in-place upgrades unless signed with the same key. Back up data before uninstalling. Windows installers are not Authenticode-signed unless a separate signing setup is added.
 
-## 3. Create a release
+## Build and verification
 
-Before each release, update the semantic version to the same value in the root `package.json`, `apps/desktop/package.json`, and `apps/desktop/src-tauri/tauri.conf.json`. Commit and push that version bump, then wait for CI to pass. Tauri derives Android `versionCode` from `tauri.conf.json > version`, so each Play Store update must use a higher semantic version.
+A preflight checks the source, monotonic version, unused release tag, frontend quality, security tests and one full E2E run. Windows and Android build separately, only in release. Windows requires NSIS `.exe` and MSI `.msi`; Android requires an APK, verifies its signature and version with build tools, and requires a signed AAB if all secrets are configured. The generated Android project is ignored by Git; the preparation script enforces app ID `com.forgeai.app`, minSdk 24, compileSdk/targetSdk 36, Build Tools 36.0.0 and NDK 30.0.16248370. No native filesystem/shell capability grants have been added.
 
-Create and push the version tag:
+After both builds pass, the publish job generates and recomputes a canonical SHA256SUMS manifest covering every nonempty regular installer/package, rejecting duplicate or unexpected entries and unsafe filenames. It creates a new draft with commit-subject notes from the previous stable tag (or the full history for the first release), verifies exact uploaded asset count, names, byte sizes, uploaded state and server-reported SHA-256 digests (including SHA256SUMS.txt), rechecks the tag, and publishes it. A missing or mismatched server digest fails closed instead of publishing. The REST release asset schema documents the digest field: https://docs.github.com/en/rest/releases/assets. The failure handler removes its own unpublished draft and manual tag if possible; a separate rollback job handles pushed tags. The cleanup job deletes expired Actions artifacts and the successful release run's temporary build artifacts, keeping published release assets and the latest five runs per workflow.
 
 ```bash
-git tag v0.1.0 && git push --tags
+gh run list --workflow release.yml --limit 5
+gh run view <RUN_ID> --log-failed
+gh release view v0.1.1
+gh release download v0.1.1 --dir release-download
+cd release-download
+sha256sum -c SHA256SUMS.txt
 ```
 
-The `Release` workflow then:
+Install the `.exe` on Windows and the APK on a physical Android device; confirm storage, biometric prompt, provider connection and locale behavior using `ANDROID-AGENT-TEST.md`. Never mark a build verified from workflow syntax or a successful archive alone.
 
-- Builds Windows NSIS `.exe` and MSI `.msi` installers on `windows-latest`.
-- Generates the Tauri Android project in CI, configures Android SDK/NDK and builds an APK.
-- Builds a signed release APK and `.aab` when all four signing secrets are present; otherwise it builds a debug-signed APK and labels it accordingly.
-- Collects all artifacts, generates `SHA256SUMS.txt`, and attaches the files to the GitHub Release.
+## Troubleshooting
 
-You can also start **Actions → Release → Run workflow** manually. Manual runs upload a combined `forgeai-release-assets` workflow artifact; they do not create a GitHub Release unless the run is triggered by a version tag.
+- Missing/stale lockfiles: update them intentionally on a trusted Node/Rust environment; do not let CI push autogenerated commits. `npm ci` must pass with the tracked lockfile.
+- Rate-limit/download errors: npm fetch retries, Cargo network retries, and a bounded retry wrapper on the Tauri build are configured. Inspect compilation failures instead of repeatedly rebuilding.
+- Signature or version check fails: do not publish; inspect actual APK metadata/signature, generated Gradle project and Tauri config. Increment version before any new published release.
+- Tag rollback fails: verify the release does not exist and the remote tag has not changed; remove only the intended unpublished tag manually, then retry with a valid new tag.
 
-## 4. Android target and generated project
+The offline regression suite `node --test tests/build/release-transaction.test.mjs` uses a fake `gh` executable and disposable local repositories to test success, existing tag/release rejection, checksum mismatch, incomplete/duplicate manifests, unexpected/symlink assets, upload/size/digest/state failure, moved-tag protection and rollback. It makes no GitHub API calls. The actual hosted release and cancellation/network-failure cases remain unverified.
 
-The Android Gradle project is generated in CI using `tauri android init`; `src-tauri/gen/android` is intentionally ignored by Git. This keeps generated Gradle files and local signing properties out of the source tree. The CI preparation script then enforces:
+## Build-only verification before publication
 
-- Application ID: `com.forgeai.app`
-- `minSdk`: 24
-- `compileSdk` and `targetSdk`: 37 (Android 17)
-- Android Build Tools installed by the runner: `36.0.0`.
-- Android `versionCode` is derived from the app's semantic version by Tauri; increment the tag/version for each Play Store update.
-- NDK `30.0.16248370` for 16 KB-aligned native libraries.
-- `android.permission.INTERNET` for HTTPS provider API calls
+Once the candidate is present on the real `main`, run the existing Release workflow in its optional, non-publishing mode. It uses the same Windows and Android build jobs, signature/version checks, full preflight and native Android SDK/lint gate as a real release. It does not create, change or remove tags or releases. It accepts the current synchronized version even if that version was previously published. The combined `verified-native-installers` Actions artifact contains the installers and `SHA256SUMS.txt` for two days; no release cleanup runs in this mode.
 
-The Tauri capability grants only `core:default`; no filesystem or shell plugin permissions are added. Network access is provided by Android's INTERNET manifest permission and the existing Content Security Policy, not by granting file or shell capabilities.
+```bash
+version=$(node -p 'require("./package.json").version')
+gh workflow run release.yml --ref main -f version="$version" -f verify_only=true
+gh run list --workflow release.yml --limit 3
+# After that run finishes successfully:
+gh run download RUN_ID -n verified-native-installers -D verified-installers
+(cd verified-installers && sha256sum -c SHA256SUMS.txt)
+```
 
-## 5. Troubleshooting
+The native Android job additionally invokes the universal variant's Gradle lint against the actual installed Android 36 SDK and minSdk 24, failing on Android lint errors rather than treating JVM-only policy tests as a device build. The hosted job itself remains unverified until run.
 
-- **`npm ci` says the lockfile is missing:** allow the first-push bootstrap job to generate and commit it. If branch protection blocks the bot, run the lockfile commands in section 1 and push the commit.
-- **Windows NSIS/MSI bundle missing:** inspect the Tauri build log and confirm both bundle targets remain enabled in `tauri.conf.json`. Do not rename or fabricate an installer if the build did not produce it.
-- **Windows SmartScreen warning:** Windows installers are not Authenticode-signed in this pipeline because no Windows signing certificate was requested/configured. Users may see an unknown-publisher warning until a code-signing certificate is added.
-- **Android SDK package not found:** check that `platforms;android-37`, `build-tools;36.0.0` and `ndk;30.0.16248370` remain available from the Android SDK repository and match the versions in `.github/workflows/release.yml`.
-- **Android Gradle project preparation fails:** inspect `apps/desktop/src-tauri/gen/android/app/build.gradle.kts` in the failed runner logs/artifacts. The preparation script fails closed if the generated Gradle DSL no longer matches the expected Tauri template.
-- **Only a `debug-signed.apk` is published:** at least one of the four signing secrets is missing or empty. Add all four secrets and rerun the tag workflow. A debug-signed APK is for direct device installation/testing, not Play Store submission.
-- **A signed APK will not update an existing installation:** Android requires updates to be signed by the same signing key. Uninstalling the old app removes its local data; back up chats first.
-- **Play Store rejects the AAB because the version was already used:** bump the version in the root package manifest, desktop package manifest and `tauri.conf.json`, then create a new tag. Tauri derives Android `versionCode` from the Tauri app version.
-- **Play Store rejects the AAB:** confirm the release job used the upload keystore and that the package ID is `com.forgeai.app`. The first Play Store upload and Play App Signing enrollment still require manual setup in Play Console.
-- **Ollama or a provider on a local LAN cannot connect on Android:** Android 17 (target SDK 37) restricts local-network access by default. This build intentionally does not request broad local-network access or opt into cleartext HTTP. Use a public HTTPS provider endpoint for now; local Ollama/LAN and plain-HTTP endpoints may not work.
-- **API key warning on Android:** API keys are held only in volatile app memory in this build and are cleared when the app process exits. Android Keystore integration is not included yet. Do not store long-lived sensitive keys in this Android build.
+### Importing the complete source ZIP if direct push is unavailable
 
-## 6. What is not included
+The supplied original ZIP had no Git history. Do not force-push its reconstructed `.git`. The included `scripts/import-candidate.sh` checks that the original real `main` commit is unchanged, that its tree exactly matches the source snapshot, and that both checkouts are clean. It replays the candidate's linear tree history onto that real commit, verifies the final tree, and fast-forwards local `main`. With `--push` it performs a normal non-force push; a changed remote main is refused. It never creates a new branch. Use a clean authenticated clone, not the extracted candidate as the destination.
 
-Android is Chat-only. Workspace tools, shell commands, Git mutation, the coding-agent loop and native file access remain disabled. The Windows build also does not enable these capabilities. This release pipeline only packages the current app; it does not make the partial Phase 2 policy kernel an executable coding agent.
+```bash
+# From the extracted candidate folder, using an existing clean real checkout:
+bash scripts/import-candidate.sh /absolute/path/to/real/Assis --push
+```

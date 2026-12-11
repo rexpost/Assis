@@ -35,6 +35,7 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(gradle, /targetSdk = 36/);
   assert.match(gradle, /minSdk = 24/);
   assert.match(gradle, /ndkVersion = "30\.0\.16248370"/);
+  assert.match(gradle, /signingConfig = signingConfigs\.getByName\("debug"\)/);
   assert.match(manifest, /android\.permission\.INTERNET/);
   assert.match(manifest, /android\.permission\.USE_BIOMETRIC/);
   assert.match(manifest, /android:dataExtractionRules="@xml\/forge_data_extraction"/);

@@ -23,3 +23,6 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "linux-
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = "symbols"
