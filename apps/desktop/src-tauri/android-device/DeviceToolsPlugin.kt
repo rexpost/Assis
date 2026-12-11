@@ -412,7 +412,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
                 }
                 val telecom = host.getSystemService(TelecomManager::class.java) ?: error("telecom unavailable")
                 log("end_call", "approved")
-                val ended = telecom.endCall()
+                val ended = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) telecom.endCall() else error("unsupported")
                 try { log("end_call", if (ended) "completed" else "not_ended") } catch (ignored: Exception) { /* Do not retry. */ }
                 invoke.resolve(JSObject().put("ended", ended))
             } catch (ignored: Exception) { failure(invoke, "end_call", "deviceUnavailable") }
