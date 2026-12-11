@@ -135,3 +135,12 @@ describe('Ollama provider', () => {
     expect(chunks.filter((chunk) => chunk.type === 'text').map((chunk) => chunk.text).join('')).toBe('Local model');
   });
 });
+
+describe('approved workspace transport', () => {
+  it.each(['openai-compatible', 'anthropic', 'gemini', 'ollama'] as const)('rejects redirects for %s workspace requests', async kind => {
+    const fetchMock = vi.fn().mockResolvedValue(sseResponse(['data: [DONE]\n\n']));
+    vi.stubGlobal('fetch', fetchMock);
+    for await (const chunk of getProvider(kind).streamChat({ profile: { ...profile, kind }, messages: [{ role: 'user', content: 'approved data' }], rejectRedirects: true })) { void chunk; }
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error' });
+  });
+});
