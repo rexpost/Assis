@@ -193,6 +193,7 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
         await call('deleteContact', identity);
         return { local: t('agentContactDeleted'), model: '', terminal: true };
       }
+if (action.tool !== 'update_contact') throw new Error('agentUnsupportedAction');
       requireReview(`${t('agentContactUpdateReview')}\n${safDisplay(contact.name)}  ${safDisplay(contact.number)}\n→ ${safDisplay(action.name)}  ${safDisplay(action.number)}`);
       await call('updateContact', { ...identity, name: action.name, number: action.number });
       return { local: t('agentContactUpdated'), model: '', terminal: true };
