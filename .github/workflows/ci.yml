@@ -2,104 +2,54 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
 
 permissions:
   contents: read
 
 concurrency:
-  group: forgeai-ci-${{ github.ref }}
+  group: forgeai-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  bootstrap-lockfile:
-    name: Generate and commit npm and Cargo lockfiles when missing
-    if: github.event_name == 'push' && github.ref_type == 'branch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: '**/package*.json'
-      - name: Set up Rust stable
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: stable
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.3
-      - name: Generate and commit lockfiles if missing
-        shell: bash
-        run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
-          if [ ! -f apps/desktop/src-tauri/Cargo.lock ]; then
-            cargo generate-lockfile --manifest-path apps/desktop/src-tauri/Cargo.toml
-          fi
-          git add package-lock.json apps/desktop/src-tauri/Cargo.lock
-          if git diff --cached --quiet; then
-            echo "Lockfiles already exist; nothing to commit."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "build: add dependency lockfiles"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-
   quality:
     name: Frontend and security checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v7.2.0
+          fetch-depth: 1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: '**/package*.json'
-
-      - name: Set up Rust stable for Cargo cache
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: stable
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2.9.3
-
-      - name: Generate temporary lockfile if this checkout predates bootstrap
-        if: hashFiles('package-lock.json') == ''
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
+          cache-dependency-path: package-lock.json
       - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Security policy tests
+        run: npm ci --fetch-retries=4 --fetch-retry-mintimeout=15000 --fetch-retry-maxtimeout=120000
+      - name: Lint, typecheck, unit, i18n and Vite build
+        run: npm run check
+      - name: Security policy and coordinator tests
         run: node --test tests/security/*.test.mjs
-
-      - name: Android build preparation tests
+      - name: Isolated TypeScript crypto and locale tests
+        run: node --experimental-strip-types --test tests/isolated/*.test.mjs
+      - name: Android project preparation tests
         run: node --test tests/build/*.test.mjs
-
-      - name: i18n key parity
-        run: npm run i18n:check
-
-      - name: Vite build
-        run: npm run build
+      - name: JVM Android policy tests (no emulator)
+        run: bash scripts/test-android-policies.sh
+      - name: Install Chromium
+        run: node scripts/retry-download.mjs npx playwright install --with-deps chromium
+      - name: E2E (one complete run)
+        run: npm run test:e2e
+      - name: Failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: e2e-failure
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 2

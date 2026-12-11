@@ -1,0 +1,51 @@
+name: Actions retention cleanup
+
+on:
+  schedule:
+    - cron: '24 3 * * 1'
+  workflow_call:
+    inputs:
+      release_run_id:
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: forgeai-actions-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Retain five runs per workflow and remove expired artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CURRENT_RUN: ${{ github.run_id }}
+          RELEASE_RUN: ${{ inputs.release_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          # Snapshot before deleting, so pagination cannot skip entries as pages shrink.
+          gh api --paginate "repos/$REPO/actions/runs?per_page=100" > "$tmp/runs.json"
+          jq -sr '[.[].workflow_runs[]] | group_by(.workflow_id)[] | sort_by(.created_at, .id) | reverse | .[5:][] | select(.status == "completed") | .id' "$tmp/runs.json" > "$tmp/old-runs"
+          while IFS= read -r id; do
+            [[ "$id" != "$CURRENT_RUN" ]] || continue
+            gh api --method DELETE "repos/$REPO/actions/runs/$id" --silent
+          done < "$tmp/old-runs"
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" > "$tmp/artifacts.json"
+          # The caller supplies its own release run ID only after successful publication.
+          [[ -z "$RELEASE_RUN" || "$RELEASE_RUN" == "$CURRENT_RUN" ]] || exit 1
+          jq -sr --arg run "$RELEASE_RUN" '[.[].artifacts[]] | .[] | select(.expired == true or ($run != "" and (.workflow_run.id | tostring) == $run)) | .id' "$tmp/artifacts.json" > "$tmp/expired"
+          while IFS= read -r id; do
+            gh api --method DELETE "repos/$REPO/actions/artifacts/$id" --silent
+          done < "$tmp/expired"
+          # GitHub Release assets are not Actions artifacts and are never touched here.
