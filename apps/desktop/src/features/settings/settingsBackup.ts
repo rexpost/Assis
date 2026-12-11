@@ -1,6 +1,6 @@
 import { validateProfile } from '@forge-ai/config';
 import type { AppSettings } from '@forge-ai/storage';
-import type { ProviderProfile } from '@forge-ai/core';
+import { isSupportedLanguage, type ProviderProfile } from '@forge-ai/core';
 
 // Custom headers may contain credentials under names we cannot recognize. Never export them.
 function withoutCredentials(profile: ProviderProfile): ProviderProfile {
@@ -18,7 +18,7 @@ export function importSettings(raw: string, current: AppSettings): AppSettings {
   if (raw.length > 1024 * 1024) throw new Error('invalidSettings');
   const data = JSON.parse(raw) as Partial<AppSettings> & { version?: number };
   if (data.version !== 1 || !Array.isArray(data.profiles) || !data.profiles.length || data.profiles.length > 100 ||
-      !['en', 'fa'].includes(data.language ?? '') || !['light', 'dark', 'system'].includes(data.theme ?? '')) throw new Error('invalidSettings');
+      !isSupportedLanguage(data.language) || !['light', 'dark', 'system'].includes(data.theme ?? '')) throw new Error('invalidSettings');
   const idMap = new Map<string, string>();
   const profiles = data.profiles.map(profile => {
     if (idMap.has(profile.id)) throw new Error('invalidSettings');

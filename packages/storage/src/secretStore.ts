@@ -56,7 +56,7 @@ async function encryptionKey(db: IDBDatabase, create: boolean): Promise<CryptoKe
 }
 export function secretErrorKey(error: unknown, fallback: string): string {
   const code = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  return ['secretKeyInvalidated', 'secretAuthenticationFailed', 'secretStorageUnavailable'].find(key => code.includes(key)) ?? fallback;
+  return ['secretKeyInvalidated', 'secretAuthenticationFailed', 'secretStorageUnavailable', 'secretLockRequiresEmptyStore'].find(key => code.includes(key)) ?? fallback;
 }
 export function createSecretStore(adapter?: NativeAdapter): SecretStore {
   if (adapter) return {

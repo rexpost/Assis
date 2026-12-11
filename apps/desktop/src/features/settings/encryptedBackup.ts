@@ -73,6 +73,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array, iterations: numbe
 }
 
 export async function encryptBackup(plaintext: string, passphrase: string, iterations = DEFAULT_PBKDF2_ITERATIONS): Promise<string> {
+  if (!Number.isInteger(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) throw new EncryptedBackupError('unsupportedBackup');
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) throw new EncryptedBackupError('passphraseTooShort');
   const salt = randomBytes(SALT_BYTES);
   const iv = randomBytes(IV_BYTES);
@@ -91,7 +92,9 @@ export async function encryptBackup(plaintext: string, passphrase: string, itera
     cipher: { name: 'AES-GCM', iv: ivB64 },
     data: toBase64(new Uint8Array(cipherBuffer)),
   };
-  return JSON.stringify(file, null, 2);
+  const output = JSON.stringify(file, null, 2);
+  if (output.length > MAX_FILE_CHARS) throw new EncryptedBackupError('invalidBackup');
+  return output;
 }
 
 
