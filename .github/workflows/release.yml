@@ -276,7 +276,24 @@ jobs:
         run: |
           set -euo pipefail
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
-          node "$GITHUB_WORKSPACE/scripts/retry-download.mjs" ./gradlew ':app:lintUniversalRelease' --no-daemon
+          if node "$GITHUB_WORKSPACE/scripts/retry-download.mjs" ./gradlew ':app:lintUniversalRelease' --no-daemon; then
+            exit 0
+          else
+            result=$?
+            find app/build -type f -name 'lint-results-*.txt' -print -exec cat {} \;
+            exit "$result"
+          fi
+
+      - name: Upload Android lint diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: android-lint-diagnostics
+          path: |
+            apps/desktop/src-tauri/gen/android/app/build/reports/lint-results-*
+            apps/desktop/src-tauri/gen/android/app/build/intermediates/lint_intermediate_text_report/**/*.txt
+          if-no-files-found: ignore
+          retention-days: 2
 
       - name: Collect Android artifacts
         shell: bash

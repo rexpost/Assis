@@ -189,7 +189,10 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
                 check(target != null && enabled.get() && directEnabled && foreground() && phoneGranted() && !voice.busy && !busy.get() && directPermission == null && !termuxPermissionPending)
                 log("direct_call", "approved")
                 // Check the actual grant again immediately before dispatch (also visible to Android lint).
-                check(ContextCompat.checkSelfPermission(host, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
+                if (ContextCompat.checkSelfPermission(host, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                    failure(invoke, "direct_call", "devicePermissionDenied")
+                    return@runOnUiThread
+                }
                 // OS may reject emergency/non-telephony requests. Never fall back to another call mechanism.
                 host.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", target.number, null)))
                 // An audit storage failure after dispatch must not suggest a call should be retried.
@@ -442,6 +445,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
                 val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
                 var scanned = 0
                 val seen = mutableSetOf<Pair<String, String>>()
+                if (ContextCompat.checkSelfPermission(host, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) throw SecurityException("contacts permission lost")
                 val cursor = host.contentResolver.query(uri, columns, null, null, null, signal) ?: error("contacts unavailable")
                 cursor.use {
                     while (scanned < 100 && result.length() < 30 && it.moveToNext()) {

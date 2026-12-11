@@ -130,3 +130,23 @@ test('Android CI preparation adds separate release signing properties when confi
   assert.match(gradle, /FileInputStream\(propertiesFile\)\.use \{ properties\.load\(it\) \}/);
   assert.match(gradle, /signingConfig = signingConfigs\.getByName\("forgeAiRelease"\)/);
 });
+
+
+test('phone and tablet manifest removes TV launcher without dropping mobile launcher or deep links', async (t) => {
+  const root = await fixture();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const target = path.join(root, 'app/src/main/AndroidManifest.xml');
+  await fs.writeFile(target, '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-feature android:name="android.software.leanback" android:required="false"/><application><activity android:name=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter><intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="forgeai"/></intent-filter></activity></application></manifest>');
+  const run = () => spawnSync(process.execPath, [script], { cwd: repoRoot, env: { ...process.env, TAURI_ANDROID_PROJECT_PATH: root, ANDROID_SIGNING_ENABLED: 'false' }, encoding: 'utf8' });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const manifest = await fs.readFile(target, 'utf8');
+  assert.doesNotMatch(manifest, /LEANBACK_LAUNCHER|android\.software\.leanback/);
+  assert.equal((manifest.match(/<intent-filter>/g) ?? []).length, 2);
+  assert.match(manifest, /android\.intent\.category\.LAUNCHER/);
+  assert.match(manifest, /android:scheme="forgeai"/);
+  assert.match(manifest, /android:name="android\.hardware\.microphone" android:required="false"/);
+  const again = run();
+  assert.equal(again.status, 0, again.stderr || again.stdout);
+  assert.equal(await fs.readFile(target, 'utf8'), manifest);
+});

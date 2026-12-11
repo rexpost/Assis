@@ -1,6 +1,9 @@
 package com.forgeai.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
@@ -124,6 +127,9 @@ class ForegroundVoice(private val host: Activity, private val active: () -> Bool
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
             watchForeground(id)
+            if (ContextCompat.checkSelfPermission(host, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                finish(id, "voicePermissionDenied"); return
+            }
             speech.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)

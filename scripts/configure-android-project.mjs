@@ -170,6 +170,15 @@ for (const [folder, filename, content] of [
 }
 await fs.writeFile(gradleFile, gradle);
 let manifest = await fs.readFile(manifestFile, 'utf8');
+// ForgeAI targets phones and tablets, not Android TV. Tauri's generated
+// launcher template may advertise Leanback. Preserve normal launcher and
+// deep-link filters; remove only TV launcher declarations.
+manifest = manifest.replace(/<intent-filter\b[^>]*>[\s\S]*?<\/intent-filter>/g, filter => {
+  if (!/<category\b[^>]*android:name\s*=\s*["']android\.intent\.category\.LEANBACK_LAUNCHER["'][^>]*\/>/.test(filter)) return filter;
+  const cleaned = filter.replace(/<category\b[^>]*android:name\s*=\s*["']android\.intent\.category\.LEANBACK_LAUNCHER["'][^>]*\/>\s*/g, '');
+  return /<category\b/.test(cleaned) ? cleaned : '';
+});
+manifest = manifest.replace(/<uses-feature\b[^>]*android:name\s*=\s*["']android\.software\.leanback["'][^>]*\/>\s*/g, '');
 if (!manifest.includes('android.permission.INTERNET')) {
   manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.INTERNET" />');
 }
@@ -184,7 +193,9 @@ if (!manifest.includes('android:name="com.termux"')) {
   else if (/<\/queries>/.test(manifest)) manifest = manifest.replace('</queries>', `${query}</queries>`);
   else manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <queries>${query}</queries>`);
 }
-if (!manifest.includes('android.hardware.telephony')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-feature android:name="android.hardware.telephony" android:required="false" />');
+for (const feature of ['android.hardware.telephony', 'android.hardware.microphone']) {
+  if (!manifest.includes(feature)) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-feature android:name="' + feature + '" android:required="false" />');
+}
 for (const action of ['android.speech.RecognitionService', 'android.intent.action.TTS_SERVICE']) {
   if (manifest.includes(action)) continue;
   const query = `<intent><action android:name="${action}" /></intent>`;
