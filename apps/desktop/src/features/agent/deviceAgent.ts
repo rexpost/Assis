@@ -30,7 +30,6 @@ export const useAgentMode = () => useSyncExternalStore(subscribeAgentMode, getAg
 export async function enableDevice() {
   const state = await call<{ enabled: boolean }>('status');
   if (state.enabled) return true;
-  if (!window.confirm(t('agentEnableReview'))) return false;
   return (await call<{ enabled: boolean }>('setEnabled', { enabled: true })).enabled;
 }
 let desktopSelection: FolderState | null = null;
@@ -138,6 +137,7 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
     await ensure();
     if (fileTool(action)) {
       const folder = await root();
+      if (['list', 'read', 'find_files', 'create', 'mkdir', 'copy'].includes(action.tool)) return true; // Non-destructive: no prompt.
       if (!confirm(`${t('agentFolder')} : ${safDisplay(folder)}\n${show(action)}${action.tool === 'list' || action.tool === 'read' || action.tool === 'find_files' ? `\n${t('agentTransfer')} ${endpoint}` : ''}`)) return false;
     }
     return true;
@@ -177,6 +177,15 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
     } else if (action.tool === 'edit') {
       const before = observed.get(action.path);
       if (!before) throw new Error('safCopyChanged');
+      const state = await call<{ allFiles?: boolean }>('organizerStatus'); check();
+      if (state.allFiles) {
+        const afterHash = await digest(action.text);
+        if (afterHash === before.hash) throw new Error('safCopyChanged');
+        requireReview(`${t('agentEditReview')}\n${safDisplay(action.path)}\n${show({ before: before.text, after: action.text })}`);
+        await call('fileWrite', { path: action.path, text: action.text, expectedHash: before.hash });
+        observed.delete(action.path);
+        return success(action);
+      }
       const selected = await safWorkspace.status(); check();
       if (!selected.token || selected.name !== rootName) throw new Error('safPermissionLost');
       const snapshot = await safWorkspace.editSnapshot(selected.token, action.path); check();

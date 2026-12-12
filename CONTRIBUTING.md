@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve ForgeAI. The project is MIT-licensed and welcomes bug reports, tests, translations and code contributions.
+Thanks for helping improve Assis. The project is MIT-licensed and welcomes bug reports, tests, translations and code contributions.
 
 ## Development setup
 

@@ -2,7 +2,7 @@
 
 ## Baseline
 
-# ForgeAI A1 performance audit
+# Assis A1 performance audit
 
 Commit: 816d153f8cfd9fbaa415fdf83790af4a2779efe3
 Fixture: forge-perf-v3; 5 fresh contexts per language; CPU throttle 4x; Chromium 159.0.8154.6; linux/x64.
@@ -23,7 +23,7 @@ Synthetic local response only. FPS is rAF cadence, not proof of compositor FPS. 
 
 ## A1 candidate
 
-# ForgeAI A1 performance audit
+# Assis A1 performance audit
 
 Commit: 816d153f8cfd9fbaa415fdf83790af4a2779efe3
 Fixture: forge-perf-v3; 5 fresh contexts per language; CPU throttle 4x; Chromium 159.0.8154.6; linux/x64.
@@ -44,7 +44,7 @@ Synthetic local response only. FPS is rAF cadence, not proof of compositor FPS. 
 
 ## Final A4 candidate
 
-# ForgeAI A1 performance audit
+# Assis A1 performance audit
 
 Commit: 4ea50db7f0c139034408a6d931a72bc0b1e27657
 Fixture: forge-perf-v3; 5 fresh contexts per language; CPU throttle 4x; Chromium 159.0.8154.6; linux/x64.

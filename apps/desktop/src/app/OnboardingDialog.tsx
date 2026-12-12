@@ -1,6 +1,7 @@
+import { LogoA } from '../components/LogoA';
 import { secretErrorKey } from '@forge-ai/storage';
 import { useEffect, useRef, useState } from 'react';
-import { Bot, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
@@ -107,7 +108,7 @@ export function OnboardingDialog() {
     <div className="modal-backdrop onboarding-backdrop">
       <section className="onboarding-modal onboarding-steps" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
         <button className="icon-button onboarding-close" type="button" onClick={() => setOpen(false)} aria-label={t('close')}><X size={18} /></button>
-        <div className="onboarding-mark"><Bot size={29} /></div>
+        <div className="onboarding-mark"><LogoA size={29} /></div>
         <p className="onboarding-progress">{t('setupProgress', { step })}</p>
         <div className="onboarding-step-dots" aria-hidden="true"><i className={step >= 1 ? 'active' : ''} /><i className={step >= 2 ? 'active' : ''} /><i className={step >= 3 ? 'active' : ''} /></div>
         {step === 1 && <>

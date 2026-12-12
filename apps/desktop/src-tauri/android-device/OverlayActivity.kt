@@ -36,7 +36,7 @@ object OverlayBridge {
     fun voiceStopped() = ui { setListening(false) }
 }
 
-/** Translucent bottom sheet: opens above the current app without bringing ForgeAI to the front. */
+/** Translucent bottom sheet: opens above the current app without bringing Assis to the front. */
 class OverlayActivity : Activity() {
     private val fa = Locale.getDefault().language == "fa"
     private lateinit var log: TextView

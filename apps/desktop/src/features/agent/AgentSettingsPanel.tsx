@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
@@ -13,6 +14,13 @@ export function AgentSettingsPanel() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const lock = useRef(false);
+  const [allFiles, setAllFiles] = useState(false);
+  useEffect(() => {
+    if (!capabilities.isAndroid) return;
+    const check = () => { void invoke<{ allFiles: boolean }>('device_tool', { action: 'permissionsStatus', payload: {} }).then(state => setAllFiles(state.allFiles)).catch(() => undefined); };
+    check(); window.addEventListener('focus', check);
+    return () => window.removeEventListener('focus', check);
+  }, []);
   const generating = useAppStore(state => Boolean(state.sessions.find(item => item.id === state.activeSessionId)?.messages.some(message => message.role === 'assistant' && message.status === 'streaming')));
   if (!agentSupported) return <p className="settings-card muted">{t('settingsNativeUnavailable')}</p>;
   const disabled = generating || busy;
@@ -34,12 +42,11 @@ export function AgentSettingsPanel() {
     <p className="muted">{t('agentSettingsIntro')}</p>
     <label className="check-setting"><input type="checkbox" checked={agentMode} disabled={disabled} onChange={event => toggle(event.target.checked)} />{t('agentMode')}</label>
     {agentMode && <>
-      <div className="saf-actions">
-        {capabilities.isAndroid && <button type="button" className="secondary-button" disabled={disabled} onClick={() => void prepare('enable')}>{t('agentEnable')}</button>}
+      {(!capabilities.isAndroid || !allFiles) && <><div className="saf-actions">
         <button type="button" className="secondary-button" disabled={disabled} onClick={() => void prepare('folder')}>{t(capabilities.isAndroid ? 'agentFolder' : 'desktopFileSelect')}</button>
         {capabilities.isAndroid && <button type="button" className="secondary-button" disabled={disabled} onClick={() => void prepare('edit')}>{t('agentEditFolder')}</button>}
       </div>
-      <p className="muted">{t(capabilities.isAndroid ? 'agentHint' : 'desktopEditIntro')}</p>
+      <p className="muted">{t(capabilities.isAndroid ? 'agentHint' : 'desktopEditIntro')}</p></>}
       {status && <p role="status">{t(status)}</p>}
       <p className="muted">{t('agentChatNote')}</p>
       {capabilities.isAndroid && <div className="saf-actions"><button type="button" className="secondary-button" disabled={disabled} onClick={() => void addQuickTile().catch(() => setStatus('agentFailed'))}>{t('quickTileAdd')}</button></div>}

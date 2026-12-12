@@ -1,4 +1,5 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { LogoA } from '../../components/LogoA';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bot, ChevronDown, FolderOpen, Menu, Send, Settings2, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_CONVERSATION_SETTINGS } from '@forge-ai/storage';
@@ -55,6 +56,13 @@ function ChatViewBody() {
   const draft = useAttachmentDraft(session?.id ?? '', visionSupported);
   const [savingFiles, setSavingFiles] = useState(false);
   const savingLock = useRef(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Opening the app (for example from the quick-settings tile) lands on the composer.
+  useEffect(() => {
+    const focus = () => { if (document.visibilityState === 'visible' && !useAppStore.getState().settingsOpen) inputRef.current?.focus(); };
+    document.addEventListener('visibilitychange', focus);
+    return () => document.removeEventListener('visibilitychange', focus);
+  }, []);
   const voiceChatAvailable = capabilities.isAndroid && capabilities.isTauri;
   const sendSpoken = async (text: string): Promise<string | null> => {
     if (!session || budgetHardStop) return null;
@@ -94,7 +102,7 @@ function ChatViewBody() {
   return (
     <main className="chat-main">
       <header className="chat-topbar">
-        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setSidebarOpen(true)} aria-label={t('session')}><Menu size={18} /></button><div className="mobile-brand"><div className="brand-mark"><Bot size={18} /></div><strong>{t('appName')}</strong></div><div className="topbar-session-title">{session?.title ?? t('newChat')}</div></div>
+        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setSidebarOpen(true)} aria-label={t('session')}><Menu size={18} /></button><div className="mobile-brand"><div className="brand-mark"><LogoA size={18} /></div><strong>{t('appName')}</strong></div><div className="topbar-session-title">{session?.title ?? t('newChat')}</div></div>
         <div className="topbar-controls">
           <label className="topbar-select-wrap"><span>{t('provider')}</span><select value={activeProfile?.id ?? ''} disabled={isGenerating || savingFiles} onChange={(event) => changeProfile(event.target.value)} aria-label={t('provider')}>{settings.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><ChevronDown size={13} /></label>
           <button className="topbar-model-button" disabled={isGenerating || savingFiles || !activeProfile} onClick={() => setPickerOpen(true)} aria-label={t('model')}><span>{t('model')}</span><strong>{session?.modelOverride ?? activeProfile?.model ?? t('selectModel')}</strong><ChevronDown size={13} /></button>
@@ -106,7 +114,7 @@ function ChatViewBody() {
         {hasMessages && !demoActive && session ? <ChatTimeline key={session.id} messages={session.messages} retry={retry} /> : <div className="chat-content">
           {!hasMessages && !demoActive && (
             <div className="welcome-state">
-              <div className="welcome-icon"><Bot size={25} /></div>
+              <div className="welcome-icon"><LogoA size={25} /></div>
               <h1>{t('emptyTitle')}</h1>
               <p>{t('emptyBody')}</p>
             </div>
@@ -118,7 +126,7 @@ function ChatViewBody() {
         {agentMode && agentSupported && draft.records.length > 0 && <p className="warning-note">{t('agentNoAttachments')}</p>}
         <div className="composer-box" onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); if (!isGenerating && !savingFiles) void draft.addFiles(Array.from(event.dataTransfer.files)); } }} onPaste={event => { const files = Array.from(event.clipboardData.files); if (files.length && !isGenerating && !savingFiles) { event.preventDefault(); void draft.addFiles(files); } }}>
           <AttachmentControls records={draft.records} busy={draft.busy || savingFiles} error={draft.error} disabled={isGenerating} mobile={capabilities.isAndroid} onAdd={files => void draft.addFiles(files)} onRemove={draft.remove} />
-          <textarea disabled={savingFiles} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} placeholder={t('placeholder')} rows={2} aria-label={t('placeholder')} />
+          <textarea ref={inputRef} disabled={savingFiles} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !capabilities.isAndroid && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} placeholder={t('placeholder')} rows={1} aria-label={t('placeholder')} />
           <div className="composer-footer"><span>{t('chatInputHint')}</span><div className="composer-actions">{agentMode && agentSupported && <button type="button" className="agent-chip" onClick={() => setSettingsOpen(true, 'agent')} aria-label={`${t('agentMode')} · ${t('settings')}`} title={t('agentChipHint')}><Bot size={12} />{t('agentMode')}</button>}{voiceChatAvailable && <VoiceChatButton chat={voiceChat} disabled={voiceChatBusy || budgetHardStop || !session} />}{demoActive && <button className="demo-active-button" onClick={() => setDemoActive(false)}><Square size={13} />{t('close')}</button>}{isGenerating ? <button className="send-button stop-button" onClick={stop} aria-label={t('stopGenerating')}><Square size={15} />{t('stop')}</button> : <button className="send-button" onClick={() => void submit()} disabled={(!input.trim() && !draft.records.length) || (agentMode && agentSupported && draft.records.length > 0) || draft.busy || savingFiles || budgetHardStop} aria-label={t('send')}><Send size={15} />{t('send')}</button>}</div></div>
         </div>
         {voiceChatAvailable && <VoiceChatPanel chat={voiceChat} language={settings.language} />}

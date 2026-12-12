@@ -1,4 +1,4 @@
-# ForgeAI
+# Assis
 
 **English** · [فارسی](./README.fa.md) · [العربية](./README.ar.md)
 
@@ -27,7 +27,7 @@ Installers are built by GitHub Actions; you do not need Rust, Visual Studio, Gra
 ### Assistant on your phone (Android)
 - **Agent mode:** the model proposes one action at a time as strict JSON; the app validates it and asks you before anything risky. Tools: list/read/create/copy/move/delete/edit files in a folder you choose (Storage Access Framework), find files, contacts, calls, SMS, open apps, dial.
 - **Voice (Siri-style):** a foreground service listens, the model answers and the reply is spoken, also while another app is in front.
-- **Quick-settings tile:** pull down the status bar and tap the ForgeAI tile. A chat-and-voice sheet opens **over whatever app you are in**, without switching away. Type or tap the mic; the request goes to the same agent as the in-app chat and the answer appears in the sheet (and is spoken for voice). Add the tile from **Settings → Agent → Add assistant to quick settings** (Android 13+ shows a system prompt; older versions use the quick-settings editor).
+- **Quick-settings tile:** pull down the status bar and tap the Assis tile. A chat-and-voice sheet opens **over whatever app you are in**, without switching away. Type or tap the mic; the request goes to the same agent as the in-app chat and the answer appears in the sheet (and is spoken for voice). Add the tile from **Settings → Agent → Add assistant to quick settings** (Android 13+ shows a system prompt; older versions use the quick-settings editor).
 
 ### Code workspace and GitHub
 - **Private code workspace:** the model creates, reads, edits, moves and deletes files and folders in a virtual project tree (`ws_*` tools) and organizes it by itself. No approval is needed because it never touches the phone or the network. `ws_import` / `ws_export` move files between the workspace and the phone folder you selected.

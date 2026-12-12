@@ -1,5 +1,6 @@
+import { LogoA } from '../../components/LogoA';
 import { useMemo, useState } from 'react';
-import { Bot, Download, MessageSquarePlus, Pin, Search, Settings2, Trash2, Check, X, Pencil } from 'lucide-react';
+import { Download, MessageSquarePlus, Pin, Search, Settings2, Trash2, Check, X, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store';
 import { useShallow } from 'zustand/react/shallow';
@@ -57,7 +58,7 @@ export function Sidebar() {
 
   return (
     <aside className={`sidebar ${sidebarOpen ? 'mobile-open' : ''}`}>
-      <div className="brand-row"><div className="brand-mark"><Bot size={21} /></div><div><strong>{t('appName')}</strong><span>{t('tagline')}</span></div></div>
+      <div className="brand-row"><div className="brand-mark"><LogoA size={21} /></div><div><strong>{t('appName')}</strong><span>{t('tagline')}</span></div></div>
       <button className="new-chat-button" onClick={() => { createNewSession(); setSidebarOpen(false); }}><MessageSquarePlus size={17} />{t('newChat')}</button>
       <div className="sidebar-search"><Search size={15} /><input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t('searchSessions')} aria-label={t('searchSessions')} />{searchQuery && <button onClick={() => setSearchQuery('')} aria-label={t('clearSearch')}><X size={14} /></button>}</div>
       <div className="session-list-heading">{t('session')}</div>

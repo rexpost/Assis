@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, RefreshCw, Cpu, Code2, ShieldCheck, Mic, FolderOpen, Brain, Palette, SlidersHorizontal, MessagesSquare, Bot } from 'lucide-react';
+import { Plus, X, Trash2, Copy, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, RefreshCw, Cpu, Code2, ShieldCheck, Mic, FolderOpen, Brain, Palette, SlidersHorizontal, MessagesSquare, Bot, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createProfile, providerPresets, validateProfile } from '@forge-ai/config';
 import { getProvider } from '@forge-ai/providers';
@@ -9,6 +9,8 @@ import { secretStore, androidSecretAuthentication } from '../../services';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
 import { DeviceToolsPanel } from '../device/DeviceToolsPanel';
+import { PermissionsPanel } from '../permissions/PermissionsPanel';
+import { resetStyle, setStyleLearning, styleLearningOn } from '../memory/userStyle';
 import { AgentSettingsPanel } from '../agent/AgentSettingsPanel';
 import { agentSupported } from '../agent/deviceAgent';
 import { SafWorkspacePanel } from '../workspace/SafWorkspacePanel';
@@ -24,16 +26,17 @@ import { fetchSavedModels } from '../models/modelService';
 const MemoryDialog = lazy(() => import('../memory/MemoryDialog').then(module => ({ default: module.MemoryDialog })));
 
 const sections = [
-  { id: 'connection', label: 'settingsAiModels', icon: Cpu, group: 'ai' },
-  { id: 'chat', label: 'settingsChat', icon: MessagesSquare, group: 'ai' },
-  { id: 'memory', label: 'settingsMemory', icon: Brain, group: 'ai' },
-  { id: 'voice', label: 'settingsVoice', icon: Mic, group: 'ai' },
-  { id: 'agent', label: 'agentMode', icon: Bot, group: 'agent' },
-  { id: 'coding', label: 'settingsCoding', icon: Code2, group: 'agent' },
-  { id: 'tools', label: 'settingsDevice', icon: ShieldCheck, group: 'agent' },
-  { id: 'more', label: 'settingsAppearance', icon: Palette, group: 'app' },
-  { id: 'files', label: 'settingsFiles', icon: FolderOpen, group: 'app' },
-  { id: 'advanced', label: 'advanced', icon: SlidersHorizontal, group: 'app' },
+  { id: 'connection', label: 'settingsAiModels', desc: 'descConnection', icon: Cpu, group: 'ai' },
+  { id: 'chat', label: 'settingsChat', desc: 'descChat', icon: MessagesSquare, group: 'ai' },
+  { id: 'memory', label: 'settingsMemory', desc: 'descMemory', icon: Brain, group: 'ai' },
+  { id: 'voice', label: 'settingsVoice', desc: 'descVoice', icon: Mic, group: 'ai' },
+  { id: 'permissions', label: 'settingsPermissions', desc: 'descPermissions', icon: KeyRound, group: 'agent' },
+  { id: 'agent', label: 'agentMode', desc: 'descAgent', icon: Bot, group: 'agent' },
+  { id: 'coding', label: 'settingsCoding', desc: 'descCoding', icon: Code2, group: 'agent' },
+  { id: 'tools', label: 'settingsDevice', desc: 'descTools', icon: ShieldCheck, group: 'agent' },
+  { id: 'more', label: 'settingsAppearance', desc: 'descAppearance', icon: Palette, group: 'app' },
+  { id: 'files', label: 'settingsFiles', desc: 'descFiles', icon: FolderOpen, group: 'app' },
+  { id: 'advanced', label: 'advanced', desc: 'descAdvanced', icon: SlidersHorizontal, group: 'app' },
 ] as const;
 const sectionGroups = [
   { id: 'ai', label: 'settingsGroupAi' },
@@ -76,7 +79,7 @@ export function SettingsDialog() {
   const [status, setStatus] = useState<{ kind: 'success' | 'error' | 'busy'; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const requestedTab = useAppStore(state => state.settingsTab);
-  const [tab, setTab] = useState<SettingsSection>(() => sections.some(item => item.id === requestedTab && (item.id !== 'agent' || agentSupported)) ? requestedTab as SettingsSection : 'connection');
+  const [tab, setTab] = useState<SettingsSection>(() => sections.some(item => item.id === requestedTab && ((item.id !== 'agent' && item.id !== 'permissions') || agentSupported)) ? requestedTab as SettingsSection : 'connection');
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [authEnabled, setAuthEnabled] = useState<boolean | null>(null);
   useEffect(() => {
@@ -298,11 +301,11 @@ export function SettingsDialog() {
         <nav className="settings-category-nav" aria-label={t('settings')}>
           {sectionGroups.map(group => <div key={group.id} className="settings-nav-group" role="group" aria-label={t(group.label)}>
             <span className="settings-nav-group-label" aria-hidden="true">{t(group.label)}</span>
-            {sections.filter(item => item.group === group.id && (item.id !== 'agent' || agentSupported)).map(({ id, label, icon: Icon }) => <button key={id} type="button" data-testid={`tab-${id}`} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => changeSection(id)}><Icon size={19} aria-hidden="true" /><span>{t(label)}</span></button>)}
+            {sections.filter(item => item.group === group.id && ((item.id !== 'agent' && item.id !== 'permissions') || agentSupported)).map(({ id, label, icon: Icon }) => <button key={id} type="button" data-testid={`tab-${id}`} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => changeSection(id)}><Icon size={19} aria-hidden="true" /><span>{t(label)}</span></button>)}
           </div>)}
         </nav>
         <div className="settings-main">
-          <div className="settings-page-heading"><SectionIcon size={23} aria-hidden="true" /><h3>{t(selectedSection.label)}</h3></div>
+          <div className="settings-page-heading"><SectionIcon size={23} aria-hidden="true" /><h3>{t(selectedSection.label)}</h3></div><p className="section-desc">{t(selectedSection.desc)}</p>
           <div ref={contentRef} className="settings-page-scroll">
             {providerSection && <div className="settings-card provider-card">
               <details className="provider-management">
@@ -366,6 +369,7 @@ export function SettingsDialog() {
                 <label className="check-setting"><input type="checkbox" checked={authEnabled === true} disabled={busy || authEnabled === null} onChange={event => void toggleAuthentication(event.target.checked)} />{t('secretAuthenticationToggle')}</label>
               </div>}
             </div>}
+            {tab === 'permissions' && <PermissionsPanel />}
             {tab === 'agent' && <AgentSettingsPanel />}
             {tab === 'chat' && <>
               <div className="settings-card"><h4>{t('conversationEfficiency')}</h4><div className="form-grid">
@@ -404,7 +408,7 @@ export function SettingsDialog() {
                 <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importBackup(file); }} />
               </div>
             </>}
-            {tab === 'memory' && <div className="settings-card"><h4>{t('memoryTitle')}</h4><button className="secondary-button" type="button" onClick={() => setMemoryOpen(true)}><Brain size={17} />{t('memoryTitle')}</button></div>}
+            {tab === 'memory' && <><div className="settings-card"><label className="check-setting"><input type="checkbox" defaultChecked={styleLearningOn()} onChange={event => setStyleLearning(event.target.checked)} />{t('styleLearning')}</label><button className="secondary-button" type="button" onClick={resetStyle}>{t('styleReset')}</button></div><div className="settings-card"><h4>{t('memoryTitle')}</h4><button className="secondary-button" type="button" onClick={() => setMemoryOpen(true)}><Brain size={17} />{t('memoryTitle')}</button></div></>}
             {tab === 'more' && <div className="settings-card settings-appearance">
                 <label className="setting-label">{t('theme')}</label><select aria-label={t('theme')} value={settings.theme} onChange={event => patchSettings({ theme: event.target.value as 'system' | 'light' | 'dark' })}><option value="system">{t('themeSystem')}</option><option value="light">{t('themeLight')}</option><option value="dark">{t('themeDark')}</option></select>
                 <label className="setting-label">{t('language')}</label><select aria-label={t('language')} value={settings.language} onChange={event => { const language = event.target.value; if (isSupportedLanguage(language)) { patchSettings({ language }); void i18n.changeLanguage(language); } }}>{SUPPORTED_LANGUAGES.map(code => <option key={code} value={code}>{LANGUAGE_NAMES[code]}{code !== 'en' && code !== 'fa' ? ' *' : ''}</option>)}</select><small>{t('languagePreview')}</small>

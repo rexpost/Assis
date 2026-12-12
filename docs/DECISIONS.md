@@ -56,7 +56,7 @@ All UI copy is keyed through i18next. Persian and English are the initial comple
 
 **Status:** Accepted
 
-ForgeAI does not include analytics, crash-reporting SDKs, advertising or a hosted account requirement. Any future opt-in diagnostics must be separately documented, disabled by default and scrub secrets and workspace contents.
+Assis does not include analytics, crash-reporting SDKs, advertising or a hosted account requirement. Any future opt-in diagnostics must be separately documented, disabled by default and scrub secrets and workspace contents.
 
 ## ADR — Stage A: bounded presentation and user-selected attachments
 
@@ -87,3 +87,9 @@ The chat composer now offers an explicit provider-independent agent mode. JSON p
 ### Settings grouping, agent mode in Settings, voice conversation (2026-12-12)
 
 Settings categories are grouped (AI & conversation, Agent & device, App & data); conversation summary/budget controls moved from the voice category to a dedicated Chat category. Agent mode moved out of the chat composer into its own Settings category; one shared store (`useAgentMode`) keeps Settings and the chat in sync, and the composer shows only a compact status chip that opens that category. The chat gains a microphone button for a spoken conversation: one explicit "Allow once" review covers at most five listen → send → speak turns, every native capture keeps its 30-second bound, leaving the app, opening a dialog or pressing stop ends the session, replies are read as plain text (code and markup skipped, chunked to the native 1200-character limit, at most four chunks), and nothing is retried after an error. The previous dictation/read-aloud controls remain, collapsed under the composer.
+
+## Assis rename, one-place permissions, update key
+- App is named Assis (package id `com.forgeai.app` is kept so installs update in place); logo is a single letter A.
+- Owner-approved: MANAGE_EXTERNAL_STORAGE ("all files") granted once in Settings → Permissions replaces per-folder pickers; the SAF flow remains a fallback. Reads, listing, find, create, mkdir and copy run without prompts; edit, move and delete keep a review.
+- Chat happens only on the app's chat screen. The Quick Settings tile opens the app; the native overlay is no longer used.
+- Update key: the release keystore is never committed. It lives in GitHub Actions secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) so every release is signed with the same key and installs over older ones.

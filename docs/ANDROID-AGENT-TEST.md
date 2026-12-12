@@ -52,8 +52,8 @@ Use a consenting test recipient and a SIM/device with telephony. Never use an em
 
 - Without Termux installed, enable device tools: compatible service must be reported missing and there must be no runnable command. Test a compatible official Termux build, not a package impersonator.
 - Set `allow-external-apps=true` in `~/.termux/termux.properties`, restart Termux, request its `com.termux.permission.RUN_COMMAND` permission only after pressing the permission button. Deny it and verify no launch. Grant it (in Android settings under additional permissions if required), return and verify a new explicit review is still mandatory.
-- Review and deny `pwd`; no service starts. Review and approve it; inspect Termux, not ForgeAI, for the working directory. Repeat for installed Git/Node/npm/Python; missing commands may be rejected by Termux. ForgeAI reports dispatch only, not success.
-- Disable the global switch, leave foreground, revoke permission, or uninstall Termux; no subsequent command dispatch. Already handed-off processes are owned by Termux and are not cancellable by ForgeAI. Check audit for approval/denial/dispatch without any command output. Arbitrary paths, shell syntax and model-generated command execution are deliberately unsupported in this checkpoint.
+- Review and deny `pwd`; no service starts. Review and approve it; inspect Termux, not Assis, for the working directory. Repeat for installed Git/Node/npm/Python; missing commands may be rejected by Termux. Assis reports dispatch only, not success.
+- Disable the global switch, leave foreground, revoke permission, or uninstall Termux; no subsequent command dispatch. Already handed-off processes are owned by Termux and are not cancellable by Assis. Check audit for approval/denial/dispatch without any command output. Arbitrary paths, shell syntax and model-generated command execution are deliberately unsupported in this checkpoint.
 
 ### Remote workspace client (Android WebView unverified)
 

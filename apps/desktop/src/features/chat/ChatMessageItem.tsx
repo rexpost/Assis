@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense } from 'react';
-import { Bot, RotateCcw, User } from 'lucide-react';
+import { RotateCcw, User } from 'lucide-react';
+import { LogoA } from '../../components/LogoA';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage } from '@forge-ai/core';
 import { useAppStore } from '../../store';
@@ -23,7 +24,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ message, onRetry 
   const isUser = message.role === 'user';
   return (
     <article className={`message-row ${isUser ? 'message-user' : 'message-assistant'}`}>
-      <div className={`message-avatar ${isUser ? 'avatar-user' : 'avatar-assistant'}`}>{isUser ? <User size={17} /> : <Bot size={17} />}</div>
+      <div className={`message-avatar ${isUser ? 'avatar-user' : 'avatar-assistant'}`}>{isUser ? <User size={17} /> : <LogoA size={17} />}</div>
       <div className="message-content">
         <div className="message-author">{isUser ? t('you') : t('assistant')}</div>
         {message.attachments?.length ? <div className="attachment-message-list">{message.attachments.map(item => <span key={item.id} dir="auto">{item.name}{item.truncated ? ` · ${t('attachmentTruncated')}` : ''}</span>)}</div> : null}

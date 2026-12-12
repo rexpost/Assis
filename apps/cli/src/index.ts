@@ -53,7 +53,7 @@ catch (error) {
 const rawKind = process.env.APP_PROVIDER ?? fileConfig.provider ?? 'openai-compatible';
 const supportedKinds: ProviderKind[] = ['openai-compatible', 'anthropic', 'gemini', 'ollama'];
 if (!supportedKinds.includes(rawKind as ProviderKind)) {
-  process.stderr.write('ForgeAI: APP_PROVIDER must be openai-compatible, anthropic, gemini or ollama.\n');
+  process.stderr.write('Assis: APP_PROVIDER must be openai-compatible, anthropic, gemini or ollama.\n');
   process.exit(2);
 }
 const kind = rawKind as ProviderKind;
@@ -79,7 +79,7 @@ try {
     timeoutMs: numberOr(process.env.APP_TIMEOUT_MS ?? fileConfig.timeoutMs, 120000),
   });
 } catch {
-  process.stderr.write('ForgeAI: Invalid provider configuration. Check your base URL, model, token limits and custom headers.\n');
+  process.stderr.write('Assis: Invalid provider configuration. Check your base URL, model, token limits and custom headers.\n');
   process.exit(2);
 }
 const apiKey = process.env.APP_API_KEY;
@@ -176,7 +176,7 @@ try {
       apiKey,
       signal: abort.signal,
       messages: [{ role: 'user', content: prompt }],
-      systemPrompt: 'You are ForgeAI, a concise software engineering assistant. Be honest about actions you have not performed.',
+      systemPrompt: 'You are Assis, a concise software engineering assistant. Be honest about actions you have not performed.',
     });
     for await (const chunk of stream) {
       if (chunk.type === 'text' && chunk.text) process.stdout.write(chunk.text);
@@ -188,6 +188,6 @@ try {
   if (workspaceRequested) {
     const key = message === 'SANDBOX_UNAVAILABLE' ? 'cliSandboxUnavailable' : message === 'AGENT_ACTION_DENIED' ? 'cliWorkspaceDenied' : abort.signal.aborted ? 'cliWorkspaceCancelled' : editRequested ? 'cliEditFailed' : 'cliWorkspaceFailed';
     process.stderr.write(`${t(key)}\n`);
-  } else process.stderr.write(`ForgeAI: ${message}\n`);
+  } else process.stderr.write(`Assis: ${message}\n`);
   process.exitCode = 1;
 }

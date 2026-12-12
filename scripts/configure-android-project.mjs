@@ -159,8 +159,8 @@ for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt',
   await fs.copyFile(fileURLToPath(new URL(`../apps/desktop/src-tauri/android-device/${name}`, import.meta.url)), path.join(kotlin, name));
 }
 for (const [folder, filename, content] of [
-  ['values', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">Unlock ForgeAI saved credentials</string></resources>'],
-  ['values-fa', 'forge_secure_strings.xml', '<resources><string name="app_name">فورج‌ای‌آی</string><string name="main_activity_title">فورج‌ای‌آی</string><string name="forge_secure_prompt">باز کردن قفل اطلاعات ورود ذخیره‌شده فورج‌اِی‌آی</string></resources>'],
+  ['values', 'forge_secure_strings.xml', '<resources><string name="forge_secure_prompt">Unlock Assis saved credentials</string></resources>'],
+  ['values-fa', 'forge_secure_strings.xml', '<resources><string name="app_name">Assis</string><string name="main_activity_title">Assis</string><string name="forge_secure_prompt">باز کردن قفل اطلاعات ورود ذخیره‌شده Assis</string></resources>'],
   ['xml', 'forge_data_extraction.xml', '<data-extraction-rules><cloud-backup><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></cloud-backup><device-transfer><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></device-transfer></data-extraction-rules>'],
   ['xml', 'forge_backup.xml', '<full-backup-content><exclude domain="root" path="no_backup/secure-store-v1"/><exclude domain="root" path="app_webview"/></full-backup-content>'],
 ]) {
@@ -170,7 +170,7 @@ for (const [folder, filename, content] of [
 }
 await fs.writeFile(gradleFile, gradle);
 let manifest = await fs.readFile(manifestFile, 'utf8');
-// ForgeAI targets phones and tablets, not Android TV. Tauri's generated
+// Assis targets phones and tablets, not Android TV. Tauri's generated
 // launcher template may advertise Leanback. Preserve normal launcher and
 // deep-link filters; remove only TV launcher declarations.
 manifest = manifest.replace(/<intent-filter\b[^>]*>[\s\S]*?<\/intent-filter>/g, filter => {
@@ -188,11 +188,14 @@ if (!manifest.includes('android.permission.WRITE_CONTACTS')) manifest = manifest
 if (!manifest.includes('android.permission.RECORD_AUDIO')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />');
 if (!manifest.includes('android.permission.CALL_PHONE')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.CALL_PHONE" />');
 if (!manifest.includes('android.permission.ANSWER_PHONE_CALLS')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />');
-for (const permission of ['android.permission.SEND_SMS', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK']) {
+for (const permission of ['android.permission.MANAGE_EXTERNAL_STORAGE', 'android.permission.SEND_SMS', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK']) {
   if (!manifest.includes(permission)) manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <uses-permission android:name="${permission}" />`);
 }
-if (!manifest.includes('.AssistantTile')) manifest = manifest.replace('</application>', '    <service android:name=".AssistantTile" android:exported="true" android:label="ForgeAI" android:icon="@mipmap/ic_launcher" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">\n        <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>\n    </service>\n    <activity android:name=".OverlayActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" />\n    </application>');
+if (!manifest.includes('.AssistantTile')) manifest = manifest.replace('</application>', '    <service android:name=".AssistantTile" android:exported="true" android:label="Assis" android:icon="@mipmap/ic_launcher" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">\n        <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>\n    </service>\n    <activity android:name=".OverlayActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" />\n    </application>');
 if (!manifest.includes('.AssistantService')) manifest = manifest.replace('</application>', '    <service android:name=".AssistantService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>');
+for (const legacy of ['READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE']) {
+  if (!manifest.includes(`android.permission.${legacy}`)) manifest = manifest.replace(/<manifest([^>]*)>/, `<manifest$1>\n    <uses-permission android:name="android.permission.${legacy}" android:maxSdkVersion="29" />`);
+}
 if (!manifest.includes('com.termux.permission.RUN_COMMAND')) manifest = manifest.replace(/<manifest([^>]*)>/, '<manifest$1>\n    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />');
 if (!manifest.includes('android:name="com.termux"')) {
   const query = '<package android:name="com.termux" />';

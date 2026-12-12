@@ -62,7 +62,7 @@ class DeviceArgs {
 }
 
 /** Foreground manual controls only. Never callable from the model tool protocol. */
-@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [AssistantTools.ANSWER_PHONE_CALLS], alias = "endcall"), Permission(strings = [Manifest.permission.WRITE_CONTACTS], alias = "contactswrite"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux"), Permission(strings = [Manifest.permission.SEND_SMS], alias = "sms"), Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"), Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"), Permission(strings = [Manifest.permission.CALL_PHONE], alias = "phone"), Permission(strings = [AssistantTools.ANSWER_PHONE_CALLS], alias = "endcall"), Permission(strings = [Manifest.permission.WRITE_CONTACTS], alias = "contactswrite"), Permission(strings = [TermuxPolicy.PERMISSION], alias = "termux"), Permission(strings = [Manifest.permission.SEND_SMS], alias = "sms"), Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"), Permission(strings = [Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE], alias = "storage")])
 class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     private val enabled = AtomicBoolean(false)
     private val generation = AtomicLong(0)
@@ -70,6 +70,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     private val runningQuery = AtomicReference<CancellationSignal?>(null)
     private val worker = Executors.newSingleThreadExecutor()
     private val organizer = SafOrganizer(host)
+    private val allFiles = AllFiles(host)
     private val organizerEpoch = AtomicLong(0)
     private var organizerPicker = false
     private val audit = File(host.noBackupFilesDir, "device-tools-audit.jsonl")
@@ -342,27 +343,61 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     @Command
     fun fileCreate(invoke: Invoke) {
         val args = invoke.getArgs()
-        organizerRun(invoke, "file_create") { _, allowed -> check(allowed()); organizer.createFile(args.getString("name", "") ?: "", args.getString("text", "") ?: "", allowed); JSObject().put("ok", true) }
+        organizerRun(invoke, "file_create") { _, allowed -> check(allowed()); val name = args.getString("name", "") ?: ""; val text = args.getString("text", "") ?: ""; if (allFiles.granted()) allFiles.createFile(name, text, allowed) else organizer.createFile(name, text, allowed); JSObject().put("ok", true) }
     }
     @Command
     fun fileDelete(invoke: Invoke) {
         val args = invoke.getArgs()
-        organizerRun(invoke, "file_delete") { _, allowed -> check(allowed()); organizer.deleteFile(args.getString("name", "") ?: "", args.getString("expectedHash", "") ?: "", allowed); JSObject().put("ok", true) }
+        organizerRun(invoke, "file_delete") { _, allowed -> check(allowed()); val name = args.getString("name", "") ?: ""; val hash = args.getString("expectedHash", "") ?: ""; if (allFiles.granted()) allFiles.deleteFile(name, hash, allowed) else organizer.deleteFile(name, hash, allowed); JSObject().put("ok", true) }
     }
     @Command
-    fun fileRead(invoke: Invoke) = organizerRun(invoke, "file_read") { _, _ -> organizer.readFile(invoke.parseArgs(DeviceArgs::class.java).path) }
+    fun fileRead(invoke: Invoke) = organizerRun(invoke, "file_read") { _, _ -> invoke.parseArgs(DeviceArgs::class.java).path.let { if (allFiles.granted()) allFiles.readFile(it) else organizer.readFile(it) } }
     @Command
-    fun fileInfo(invoke: Invoke) = organizerRun(invoke, "file_info") { _, _ -> organizer.fileInfo(invoke.parseArgs(DeviceArgs::class.java).path) }
+    fun fileInfo(invoke: Invoke) = organizerRun(invoke, "file_info") { _, _ -> invoke.parseArgs(DeviceArgs::class.java).path.let { if (allFiles.granted()) allFiles.fileInfo(it) else organizer.fileInfo(it) } }
     @Command
     fun fileMkdir(invoke: Invoke) = organizerRun(invoke, "file_mkdir") { _, allowed ->
-        organizer.createDirectory(invoke.parseArgs(DeviceArgs::class.java).path, allowed); JSObject().put("ok", true)
+        invoke.parseArgs(DeviceArgs::class.java).path.let { if (allFiles.granted()) allFiles.createDirectory(it, allowed) else organizer.createDirectory(it, allowed) }; JSObject().put("ok", true)
     }
     @Command
-    fun fileSearch(invoke: Invoke) = organizerRun(invoke, "file_search") { _, allowed -> organizer.search(invoke.parseArgs(DeviceArgs::class.java).query, allowed) }
+    fun fileSearch(invoke: Invoke) = organizerRun(invoke, "file_search") { _, allowed -> invoke.parseArgs(DeviceArgs::class.java).query.let { if (allFiles.granted()) allFiles.search(it, allowed) else organizer.search(it, allowed) } }
     @Command
     fun fileCopy(invoke: Invoke) = organizerRun(invoke, "file_copy") { _, allowed ->
         val args = invoke.parseArgs(DeviceArgs::class.java)
-        organizer.copyFile(args.source, args.destination, allowed); JSObject().put("ok", true)
+        if (allFiles.granted()) allFiles.copyFile(args.source, args.destination, allowed) else organizer.copyFile(args.source, args.destination, allowed); JSObject().put("ok", true)
+    }
+    @Command
+    fun fileWrite(invoke: Invoke) = organizerRun(invoke, "file_write") { _, allowed ->
+        val args = invoke.parseArgs(DeviceArgs::class.java)
+        check(allFiles.granted())
+        allFiles.writeFile(args.path, args.text, args.expectedHash, allowed); JSObject().put("ok", true)
+    }
+    private fun permissionState() = JSObject().apply {
+        put("allFiles", allFiles.granted()); put("microphone", aliasGranted("microphone")); put("contacts", aliasGranted("contacts") && aliasGranted("contactswrite"))
+        put("phone", aliasGranted("phone") && aliasGranted("endcall")); put("sms", aliasGranted("sms")); put("notifications", aliasGranted("notifications"))
+    }
+    @Command
+    fun permissionsStatus(invoke: Invoke) { host.runOnUiThread { invoke.resolve(permissionState()) } }
+    /** One tap: asks for every runtime permission the assistant uses in a single system dialog sequence. */
+    @Command
+    fun permissionsRequest(invoke: Invoke) {
+        host.runOnUiThread {
+            val ask = mutableListOf("microphone", "contacts", "contactswrite", "phone", "endcall", "sms", "notifications")
+            if (Build.VERSION.SDK_INT < 30) ask.add("storage")
+            val missing = ask.filter { !aliasGranted(it) }
+            if (missing.isEmpty()) { invoke.resolve(permissionState()); return@runOnUiThread }
+            afterPermission = { it.resolve(permissionState()) }
+            requiredAfterPermission = emptyList()
+            try { requestPermissionForAliases(missing.toTypedArray(), invoke, "onAssistantPermission") }
+            catch (error: Exception) { afterPermission = null; invoke.resolve(permissionState()) }
+        }
+    }
+    /** Opens the one system switch that gives access to all files. */
+    @Command
+    fun allFilesRequest(invoke: Invoke) {
+        host.runOnUiThread {
+            try { if (!allFiles.granted() && Build.VERSION.SDK_INT >= 30) allFiles.openSettings(); invoke.resolve(permissionState()) }
+            catch (ignored: Exception) { failure(invoke, "all_files", "deviceUnavailable") }
+        }
     }
     @Command
     fun addContact(invoke: Invoke) {
@@ -578,19 +613,19 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
         }
     }
     @Command
-    fun organizerStatus(invoke: Invoke) = organizerRun(invoke, "organizer_status") { _, _ -> organizer.status() }
+    fun organizerStatus(invoke: Invoke) = organizerRun(invoke, "organizer_status") { _, _ -> if (allFiles.granted()) allFiles.status() else organizer.status() }
     @Command
-    fun organizerList(invoke: Invoke) = organizerRun(invoke, "organizer_list") { _, _ -> organizer.list(invoke.parseArgs(DeviceArgs::class.java).path) }
+    fun organizerList(invoke: Invoke) = organizerRun(invoke, "organizer_list") { _, _ -> invoke.parseArgs(DeviceArgs::class.java).path.let { if (allFiles.granted()) allFiles.list(it) else organizer.list(it) } }
     @Command
     fun organizerPrepare(invoke: Invoke) = organizerRun(invoke, "organizer_plan") { epoch, _ ->
         val args = invoke.parseArgs(DeviceArgs::class.java)
         check(!args.undo || !args.sort)
         val destination = if (args.sort) OrganizerPolicy.sortDestination(args.source) else args.destination
-        organizer.prepare(args.source, destination, args.undo, epoch, SystemClock.elapsedRealtime())
+        if (allFiles.granted()) allFiles.prepare(args.source, destination) else organizer.prepare(args.source, destination, args.undo, epoch, SystemClock.elapsedRealtime())
     }
     @Command
     fun organizerApply(invoke: Invoke) = organizerRun(invoke, "organizer_apply") { epoch, allowed ->
-        organizer.apply(invoke.parseArgs(DeviceArgs::class.java).ticket, epoch, SystemClock.elapsedRealtime(), System.currentTimeMillis(), allowed)
+        invoke.parseArgs(DeviceArgs::class.java).ticket.let { if (allFiles.granted()) allFiles.apply(it, allowed) else organizer.apply(it, epoch, SystemClock.elapsedRealtime(), System.currentTimeMillis(), allowed) }
     }
     @Command
     fun organizerAcknowledge(invoke: Invoke) = organizerRun(invoke, "organizer_recovery_ack") { _, _ -> organizer.acknowledge() }
@@ -598,7 +633,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
     fun organizerCancel(invoke: Invoke) {
         organizerEpoch.incrementAndGet()
         worker.execute {
-            try { val result = organizer.cancel(); log("organizer_plan", "cancelled"); invoke.resolve(result) }
+            try { allFiles.cancel(); val result = organizer.cancel(); log("organizer_plan", "cancelled"); invoke.resolve(result) }
             catch (error: Exception) { failure(invoke, "organizer_plan", organizerError(error)) }
         }
     }
@@ -778,6 +813,8 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
         "phone" -> phoneGranted()
         "sms" -> ContextCompat.checkSelfPermission(host, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
         "endcall" -> ContextCompat.checkSelfPermission(host, AssistantTools.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+        "contactswrite" -> ContextCompat.checkSelfPermission(host, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        "storage" -> allFiles.granted()
         "notifications" -> Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(host, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         else -> false
     }
@@ -855,7 +892,7 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
             try {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
                     host.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-                        android.content.ComponentName(host, AssistantTile::class.java), "ForgeAI",
+                        android.content.ComponentName(host, AssistantTile::class.java), "Assis",
                         android.graphics.drawable.Icon.createWithResource(host, host.applicationInfo.icon), host.mainExecutor) { }
                 }
                 invoke.resolve(JSObject().put("supported", android.os.Build.VERSION.SDK_INT >= 33))

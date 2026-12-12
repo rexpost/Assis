@@ -22,6 +22,7 @@ export function useVoiceChat({ language, blocked, busy, send, abort }: {
   send: (text: string) => Promise<string | null>;
   abort: () => void;
 }) {
+  const { t } = useTranslation();
   const [phase, setPhase] = useState<VoiceChatPhase | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [heard, setHeard] = useState('');
@@ -47,7 +48,8 @@ export function useVoiceChat({ language, blocked, busy, send, abort }: {
         let answer: string | null = null;
         try { answer = await live.current.send(safDisplay(event.text)); } catch { answer = null; }
         if (!running.current) break;
-        const spoken = answer ? speechPlain(answer) : '';
+        let spoken = answer ? speechPlain(answer) : '';
+        if (answer && !spoken) spoken = t('voiceFallbackNote'); // Code-only answer: say so instead of staying silent.
         setReply(spoken);
         await call('assistantSpeak', { text: spoken }); // An empty reply simply resumes listening.
       }

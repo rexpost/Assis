@@ -1,11 +1,11 @@
 # Provider setup
 
-ForgeAI sends requests directly to the configured endpoint. Use HTTPS for hosted providers. The desktop webview may require CORS support from self-hosted endpoints.
+Assis sends requests directly to the configured endpoint. Use HTTPS for hosted providers. The desktop webview may require CORS support from self-hosted endpoints.
 
 ## OpenAI-compatible providers
 
 - Base URL should normally end in `/v1` (for example `https://api.openai.com/v1`).
-- ForgeAI calls `/chat/completions` and `/models` below that base URL.
+- Assis calls `/chat/completions` and `/models` below that base URL.
 - The API key is sent as a Bearer token.
 - OpenRouter uses the same protocol; choose its preset or enter its API base URL in a Custom profile.
 - Custom headers are for non-secret metadata only. Header names containing `authorization`, `api-key`, `token`, `secret` or `password` are rejected; use the API key field for authentication.
@@ -13,14 +13,14 @@ ForgeAI sends requests directly to the configured endpoint. Use HTTPS for hosted
 ## Anthropic
 
 - Base URL: `https://api.anthropic.com`.
-- ForgeAI calls `/v1/messages` and `/v1/models`.
+- Assis calls `/v1/messages` and `/v1/models`.
 - The API key is sent using the `x-api-key` header and the API version header is set by the adapter.
 - The model list depends on account and API access.
 
 ## Google Gemini
 
 - Base URL: `https://generativelanguage.googleapis.com`.
-- ForgeAI calls the Gemini `streamGenerateContent` endpoint and the models endpoint.
+- Assis calls the Gemini `streamGenerateContent` endpoint and the models endpoint.
 - The key is sent using the `x-goog-api-key` header rather than a URL query parameter.
 
 ## Ollama

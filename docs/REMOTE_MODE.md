@@ -8,7 +8,7 @@ Remote mode is not enabled in Phase 1. This document records the intended deploy
 Android / thin client
        │ WebSocket + paired device token
        ▼
-ForgeAI server on user's PC or VPS
+Assis server on user's PC or VPS
        ├── provider adapters (model calls stay here)
        ├── permission engine (authoritative)
        ├── workspace sandbox (authoritative)

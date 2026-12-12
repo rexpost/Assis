@@ -1,4 +1,4 @@
-# Releasing ForgeAI
+# Releasing Assis
 
 **Candidate only.** This pipeline is designed to build native Windows and Android packages on GitHub Actions, but the updated workflow and native source are unverified until the corresponding CI run succeeds. The native agent/device features described in the roadmap are not release-ready; see `STAGE-C-REPORT.md`.
 

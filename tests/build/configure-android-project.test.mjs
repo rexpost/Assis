@@ -80,7 +80,8 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(manifest, /android:name="android\.hardware\.telephony" android:required="false"/);
   assert.equal((manifest.match(/com\.termux\.permission\.RUN_COMMAND/g) ?? []).length, 1);
   assert.match(manifest, /<package android:name="com\.termux"/);
-  assert.doesNotMatch(manifest, /MANAGE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_CALL_LOG|WRITE_CALL_LOG/);
+  assert.match(manifest, /MANAGE_EXTERNAL_STORAGE/); // Owner decision: one-time all-files access.
+  assert.doesNotMatch(manifest, /READ_CALL_LOG|WRITE_CALL_LOG/);
 });
 
 

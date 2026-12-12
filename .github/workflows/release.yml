@@ -289,7 +289,7 @@ jobs:
           grep -F "versionCode='$VERSION_CODE'" <<< "$badging" >/dev/null
           grep -F "versionName='$RELEASE_LABEL'" <<< "$badging" >/dev/null
           if [ "$SIGNING_ENABLED" = "true" ]; then
-            cp "${apks[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}-release.apk"
+            cp "${apks[0]}" "artifacts/android/Assis-${RELEASE_LABEL}-release.apk"
             mapfile -t aabs < <(find apps/desktop/src-tauri/gen/android/app/build/outputs/bundle -type f -name '*.aab' -print)
             if [ "${#aabs[@]}" -ne 1 ]; then
               printf 'Expected exactly one universal AAB, found %s:\n' "${#aabs[@]}"
@@ -298,9 +298,9 @@ jobs:
             fi
             jarsigner -verify "${aabs[0]}" | tee "$RUNNER_TEMP/aab-signature.txt"
             grep -F "jar verified." "$RUNNER_TEMP/aab-signature.txt" >/dev/null
-            cp "${aabs[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}.aab"
+            cp "${aabs[0]}" "artifacts/android/Assis-${RELEASE_LABEL}.aab"
           else
-            cp "${apks[0]}" "artifacts/android/ForgeAI-${RELEASE_LABEL}-debug-signed.apk"
+            cp "${apks[0]}" "artifacts/android/Assis-${RELEASE_LABEL}-debug-signed.apk"
           fi
 
       - name: Upload Android packages

@@ -52,6 +52,19 @@ export const ChatTimeline = memo(function ChatTimeline({ messages, retry }: { me
     if (end) { following.current = true; resumeIntent.current = true; }
     list.current?.scrollToIndex({ index: end ? Math.max(0, messages.length - 1) : 0, align: end ? 'end' : 'start', behavior: 'auto' });
   };
+  // Keyboard opening/closing resizes the viewport: stay glued to the newest message.
+  const last = messages.length - 1;
+  useEffect(() => {
+    const toEnd = () => {
+      following.current = true;
+      const run = () => { list.current?.scrollToIndex({ index: Math.max(0, last), align: 'end', behavior: 'auto' }); const element = scroller.current; if (element) element.scrollTop = element.scrollHeight; };
+      requestAnimationFrame(run); setTimeout(run, 120); setTimeout(run, 350);
+    };
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', toEnd);
+    window.addEventListener('resize', toEnd);
+    return () => { viewport?.removeEventListener('resize', toEnd); window.removeEventListener('resize', toEnd); };
+  }, [last]);
   useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); frame.current = null; }, []);
   return <div style={{ height: '100%' }} onScrollCapture={event => { if (event.target === scroller.current) observePosition(); }}
     onWheelCapture={event => { if (event.deltaY < 0) pause(); else if (event.deltaY > 0) resumeIntent.current = true; }}
