@@ -20,12 +20,14 @@ export class GeminiProvider implements ProviderAdapter {
       const last = lastUserIndex(request.messages);
       const contents = request.messages.map((message, index) => ({ role: message.role, parts: geminiMessageParts(message.content, index === last ? request.attachments : undefined) })).filter(message => message.role !== 'system').map(message => ({ ...message, role: message.role === 'assistant' ? 'model' : 'user' }));
       const system = request.systemPrompt ?? request.messages.find((message) => message.role === 'system')?.content;
+      const tail = contents.at(-1);
+      if (request.systemSuffix && tail) tail.parts = [...tail.parts, { text: request.systemSuffix }];
       const response = await providerFetch(url, {
         method: 'POST', headers,
         ...(request.rejectRedirects ? { redirect: 'error' as const } : {}),
         body: JSON.stringify({
           contents,
-          ...(system || request.systemSuffix ? { systemInstruction: { parts: [ ...(system ? [{ text: system }] : []), ...(request.systemSuffix ? [{ text: request.systemSuffix }] : []) ] } } : {}),
+          ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
           generationConfig: { temperature: request.profile.temperature, maxOutputTokens: request.profile.maxTokens },
         }),
         signal: timed.signal,

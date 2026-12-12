@@ -59,8 +59,7 @@ object AssistantTools {
         val all = allContacts(context)
         val needle = normalize(query)
         if (needle.isEmpty() || needle == "*") return all
-        val words = needle.split(' ')
-        val hits = all.filter { c -> val n = normalize(c.name); words.all { n.contains(it) } }
+        val hits = all.filter { BilingualMatch.matches(needle, it.name) }
         val exact = hits.filter { normalize(it.name) == needle }
         if (exact.isNotEmpty()) return exact
         val byNumber = if (needle.any { it.isDigit() }) all.filter { c -> c.numbers.any { it.contains(cleanNumber(needle)) } } else emptyList()

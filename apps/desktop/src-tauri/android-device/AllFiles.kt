@@ -89,7 +89,7 @@ internal class AllFiles(private val host: Activity) {
             for (item in dir.listFiles() ?: continue) {
                 if (++scanned > 20000 || found.length() >= 50) { truncated = true; break }
                 val path = if (prefix.isEmpty()) item.name else prefix + "/" + item.name
-                if (OrganizerPolicy.nameKey(item.name).contains(needle)) found.put(JSONObject().put("path", path).put("folder", item.isDirectory))
+                if (OrganizerPolicy.nameKey(item.name).contains(needle) || BilingualMatch.matches(needle, item.name)) found.put(JSONObject().put("path", path).put("folder", item.isDirectory))
                 if (item.isDirectory && depth < 10 && File(realDir, item.name).let { it.canonicalPath == it.path }) queue.add(Triple(item, path, depth + 1))
             }
         }

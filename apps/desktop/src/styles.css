@@ -745,3 +745,12 @@ button { transition: background-color .15s, border-color .15s, color .15s; }
   .voice-chat-button { width: 36px; height: 36px; }
   .composer-area { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
 }
+
+.project-bar { display: flex; gap: 6px; margin-top: 10px; }
+.project-bar select { flex: 1; min-width: 0; padding: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px; font-size: 12px; }
+.project-modal { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 12px; }
+.project-modal header, .project-skill { display: flex; align-items: center; gap: 8px; }
+.project-modal header strong, .project-skill bdi { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.project-modal label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.project-modal textarea { padding: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px; }
+@media (max-width: 760px) { .sidebar:not(.mobile-open) .project-bar { display: none; } }

@@ -15,6 +15,8 @@ export interface Session {
   summaryMessageCount?: number;
   summaryUsage?: TokenUsage;
   messages: ChatMessage[];
+  /** Undefined means the general (non-project) space. */
+  projectId?: string;
 }
 
 export function createSession(profile: ProviderProfile, mode: RunMode = 'chat-only'): Session {

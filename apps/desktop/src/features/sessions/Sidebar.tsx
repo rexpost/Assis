@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { Download, MessageSquarePlus, Pin, Search, Settings2, Trash2, Check, X, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store';
+import { ProjectBar } from '../projects/ProjectBar';
+import { GENERAL, useProjects } from '../projects/projectStore';
 import { useShallow } from 'zustand/react/shallow';
 
 function downloadFile(filename: string, content: string, type: string) {
@@ -17,9 +19,10 @@ function downloadFile(filename: string, content: string, type: string) {
 
 export function Sidebar() {
   const { t } = useTranslation();
+  const projectId = useProjects(state => state.activeId);
   const summaries = useAppStore(useShallow(state => {
     const query = state.searchQuery.trim().toLowerCase();
-    return state.sessions.filter(session => !query || session.title.toLowerCase().includes(query) || session.messages.some(message => message.content.toLowerCase().includes(query)))
+    return state.sessions.filter(session => (session.projectId ?? GENERAL) === projectId).filter(session => !query || session.title.toLowerCase().includes(query) || session.messages.some(message => message.content.toLowerCase().includes(query)))
       .map(session => JSON.stringify([session.id, session.title, session.pinned, session.updatedAt, session.messages.length]));
   }));
   const activeSessionId = useAppStore((state) => state.activeSessionId);
@@ -60,6 +63,7 @@ export function Sidebar() {
     <aside className={`sidebar ${sidebarOpen ? 'mobile-open' : ''}`}>
       <div className="brand-row"><div className="brand-mark"><LogoA size={21} /></div><div><strong>{t('appName')}</strong><span>{t('tagline')}</span></div></div>
       <button className="new-chat-button" onClick={() => { createNewSession(); setSidebarOpen(false); }}><MessageSquarePlus size={17} />{t('newChat')}</button>
+      <ProjectBar />
       <div className="sidebar-search"><Search size={15} /><input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t('searchSessions')} aria-label={t('searchSessions')} />{searchQuery && <button onClick={() => setSearchQuery('')} aria-label={t('clearSearch')}><X size={14} /></button>}</div>
       <div className="session-list-heading">{t('session')}</div>
       <div className="session-list">

@@ -17,9 +17,11 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
         ...(request.rejectRedirects ? { redirect: 'error' as const } : {}),
         body: JSON.stringify({
           model: request.profile.model,
-          messages: request.systemPrompt
-            ? [{ role: 'system', content: request.systemPrompt }, ...(request.systemSuffix ? [{ role: 'system', content: request.systemSuffix }] : []), ...messages]
-            : request.systemSuffix ? [{ role: 'system', content: request.systemSuffix }, ...messages] : messages,
+          // Stable prefix first; per-turn context sits just before the newest message so history stays cacheable.
+          messages: [
+            ...(request.systemPrompt ? [{ role: 'system', content: request.systemPrompt }] : []),
+            ...(request.systemSuffix ? [...messages.slice(0, -1), { role: 'system', content: request.systemSuffix }, ...messages.slice(-1)] : messages),
+          ],
           stream: true,
           stream_options: { include_usage: true },
           temperature: request.profile.temperature,

@@ -351,7 +351,7 @@ internal class SafOrganizer(private val host: Activity) {
                 if (++scanned > 5000 || found.length() >= 50) { truncated = true; break }
                 if (item.virtual || !SafPolicy.validName(item.name)) continue
                 val path = if (prefix.isEmpty()) item.name else prefix + "/" + item.name
-                if (OrganizerPolicy.nameKey(item.name).contains(needle)) found.put(JSONObject().put("path", path).put("folder", item.directory))
+                if (OrganizerPolicy.nameKey(item.name).contains(needle) || BilingualMatch.matches(needle, item.name)) found.put(JSONObject().put("path", path).put("folder", item.directory))
                 if (item.directory && depth < 8 && visited.add(item.id)) queue.add(Triple(item, path, depth + 1))
             }
         }

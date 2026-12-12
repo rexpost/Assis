@@ -23,5 +23,5 @@ export function parseForegroundAction(raw: string): ForegroundAction | { final: 
 export function runForegroundAgent(options: {
   prompt: string; request: (messages: { role: 'user' | 'assistant'; content: string }[]) => Promise<string>;
   execute: (action: ForegroundAction) => Promise<ForegroundResult>; approve: (action: ForegroundAction) => Promise<boolean>;
-  signal: AbortSignal; maxSteps?: number; onResult?: (local: string) => void;
+  signal: AbortSignal; maxSteps?: number; history?: { role: 'user' | 'assistant'; content: string }[]; onResult?: (local: string) => void;
 }): Promise<{ final?: string; results: string[]; reason: 'complete' | 'repeated' | 'denied' | 'failed' | 'limit' }>;

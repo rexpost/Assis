@@ -19,7 +19,15 @@ export class AnthropicProvider implements ProviderAdapter {
         if (key.trim() && !/(authorization|api[-_]?key|token|secret|password)/i.test(key)) headers.set(key, value);
       }
       const last = lastUserIndex(request.messages);
-      const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: anthropicMessageContent(message.content, request.attachments) } : message).filter(message => message.role !== 'system');
+      const messages = request.messages.map((message, index) => index === last && request.attachments?.length ? { ...message, content: anthropicMessageContent(message.content, request.attachments) } : message).filter(message => message.role !== 'system')
+        // Cache the history up to the newest message; per-turn context goes after the breakpoint.
+        .map((message, index, all) => {
+          if (index !== all.length - 1) return message;
+          const raw: unknown = message.content;
+          const blocks = (Array.isArray(raw) ? raw : [{ type: 'text', text: raw }]) as Record<string, unknown>[];
+          const cached = blocks.map((block, at) => at === blocks.length - 1 ? { ...block, cache_control: { type: 'ephemeral' } } : block);
+          return { ...message, content: request.systemSuffix ? [...cached, { type: 'text', text: request.systemSuffix }] : cached };
+        });
       const response = await providerFetch(`${request.profile.baseUrl.replace(/\/+$/, '')}/v1/messages`, {
         method: 'POST', headers,
         ...(request.rejectRedirects ? { redirect: 'error' as const } : {}),
@@ -27,10 +35,7 @@ export class AnthropicProvider implements ProviderAdapter {
           model: request.profile.model,
           max_tokens: request.profile.maxTokens,
           temperature: request.profile.temperature,
-          system: request.systemPrompt ? [
-            { type: 'text', text: request.systemPrompt, cache_control: { type: 'ephemeral' } },
-            ...(request.systemSuffix ? [{ type: 'text', text: request.systemSuffix }] : []),
-          ] : request.systemSuffix ? [{ type: 'text', text: request.systemSuffix }] : undefined,
+          system: request.systemPrompt ? [{ type: 'text', text: request.systemPrompt, cache_control: { type: 'ephemeral' } }] : undefined,
           messages,
           stream: true,
         }),

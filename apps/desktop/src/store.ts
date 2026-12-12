@@ -4,6 +4,7 @@ import { createProfile } from '@forge-ai/config';
 import { createSession, type Session, type ChatMessage, type RunMode } from '@forge-ai/core';
 import { DEFAULT_CONVERSATION_SETTINGS, loadSessions, loadSettings, saveSettings, initializeSettingsPersistence, flushSettingsPersistence, type AppSettings } from '@forge-ai/storage';
 import { capabilities } from './capabilities';
+import { activeProjectId, GENERAL, useProjects } from './features/projects/projectStore';
 import { secretStore } from './services';
 import { deleteAttachmentRecords } from './features/attachments/attachmentStore';
 import { initializeSessionPersistence, queueSessionPersistence, flushSessionPersistence } from './sessionPersistence';
@@ -133,7 +134,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   createNewSession(mode = 'chat-only') {
     const state = get();
     const profile = state.settings.profiles.find(item => item.id === state.settings.defaultProfileId) ?? state.settings.profiles.find((item) => item.id === state.settings.activeProfileId) ?? state.settings.profiles[0]!;
-    const session = createSession(profile, capabilities.isAndroid ? capabilities.runMode : mode);
+    const session = { ...createSession(profile, capabilities.isAndroid ? capabilities.runMode : mode), projectId: activeProjectId() };
     const sessions = [session, ...state.sessions];
     queueSessionPersistence(sessions, get().sessions);
     const settings = { ...state.settings, activeProfileId: profile.id };
@@ -174,12 +175,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     const refs = get().sessions.find(session => session.id === sessionId)?.messages.flatMap(message => message.attachments ?? []) ?? [];
     void deleteAttachmentRecords(refs).catch(() => undefined);
     let sessions = get().sessions.filter((session) => session.id !== sessionId);
-    if (!sessions.length) {
+    const projectId = activeProjectId();
+    if (!sessions.some(session => session.projectId === projectId)) {
       const profile = get().settings.profiles[0]!;
-      sessions = [createSession(profile)];
+      sessions = [{ ...createSession(profile), projectId }, ...sessions];
     }
     queueSessionPersistence(sessions, get().sessions);
-    const activeSessionId = get().activeSessionId === sessionId ? sessions[0]!.id : get().activeSessionId;
+    const activeSessionId = get().activeSessionId === sessionId ? sessions.find(session => session.projectId === projectId)!.id : get().activeSessionId;
     set({ sessions, activeSessionId });
   },
   setSearchQuery(searchQuery) { set({ searchQuery }); },
@@ -204,7 +206,11 @@ export async function hydrateSessions() {
   const state = useAppStore.getState();
   const repaired = persisted.map(session => ({ ...session, mode: capabilities.isAndroid ? capabilities.runMode : session.mode, messages: session.messages.map(message => message.status === 'streaming' ? { ...message, status: 'error' as const, errorCode: 'network' as const } : message) }));
   const sessions = (repaired.length ? repaired : state.sessions).map(session => restoredSettings.profiles.some(profile => profile.id === session.profileId) ? session : { ...session, profileId: restoredSettings.activeProfileId, modelOverride: undefined });
-  useAppStore.setState({ sessions, activeSessionId: sessions[0]!.id });
+  // Reopen inside the space that was last in use.
+  const projects = useProjects.getState();
+  const current = sessions.find(session => (session.projectId ?? GENERAL) === projects.activeId) ?? sessions[0]!;
+  projects.save({ activeId: current.projectId ?? GENERAL });
+  useAppStore.setState({ sessions, activeSessionId: current.id });
   queueSessionPersistence(sessions, persisted);
   window.addEventListener('pagehide', () => { void flushSessionPersistence(); void flushSettingsPersistence(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { void flushSessionPersistence(); void flushSettingsPersistence(); } });

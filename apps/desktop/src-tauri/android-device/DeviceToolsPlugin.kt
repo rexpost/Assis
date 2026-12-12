@@ -701,6 +701,10 @@ class DeviceToolsPlugin(private val host: Activity) : Plugin(host) {
                         if (seen.add(name to number)) result.put(JSONObject().put("name", name).put("number", number))
                     }
                 }
+                // Nothing in the typed script: retry with Persian/English equivalents.
+                if (result.length() == 0) AssistantTools.find(host, query).take(30).forEach { contact ->
+                    contact.numbers.forEach { number -> if (result.length() < 30) result.put(JSONObject().put("name", contact.name.take(120)).put("number", number)) }
+                }
                 host.runOnUiThread {
                     try {
                         check(active(epoch) && granted() && foreground())

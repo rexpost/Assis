@@ -68,7 +68,7 @@ describe('OpenAI-compatible provider', () => {
     vi.stubGlobal('fetch', fetchMock);
     for await (const _chunk of getProvider('openai-compatible').streamChat({ profile, messages: [{ role: 'user', content: 'Hi' }], systemPrompt: 'Stable system prefix', systemSuffix: 'Dynamic summary' })) { void _chunk; }
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(body.messages.slice(0, 2)).toEqual([{ role: 'system', content: 'Stable system prefix' }, { role: 'system', content: 'Dynamic summary' }]);
+    expect(body.messages).toEqual([{ role: 'system', content: 'Stable system prefix' }, { role: 'system', content: 'Dynamic summary' }, { role: 'user', content: 'Hi' }]);
   });
 
   it('maps HTTP 401 responses to an authentication error', async () => {
@@ -99,7 +99,8 @@ describe('Anthropic Messages provider', () => {
     expect(chunks.some((chunk) => chunk.type === 'usage' && chunk.usage?.cacheReadTokens === 5 && chunk.usage.cacheCreationTokens === 2)).toBe(true);
     expect(chunks.some((chunk) => chunk.type === 'usage' && chunk.usage?.outputTokens === 3)).toBe(true);
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(body.system).toEqual([{ type: 'text', text: 'Stable system prefix', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'Dynamic summary' }]);
+    expect(body.system).toEqual([{ type: 'text', text: 'Stable system prefix', cache_control: { type: 'ephemeral' } }]);
+    expect(body.messages.at(-1).content).toEqual([{ type: 'text', text: 'Hi', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'Dynamic summary' }]);
   });
 });
 
