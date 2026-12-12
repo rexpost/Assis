@@ -66,7 +66,7 @@ test('Android CI preparation sets stable app id, SDK levels and INTERNET permiss
   assert.match(workspace, /stream.channel.tryLock\(\)/);
   assert.match(workspace, /Os.fsync\(fd\)/);
   assert.equal((manifest.match(/android\.permission\.READ_CONTACTS/g) ?? []).length, 1);
-  for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'AssistantService.kt', 'AssistantTile.kt', 'OverlayActivity.kt', 'AssistantTools.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt']) {
+  for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'AssistantService.kt', 'AssistantTile.kt', 'OverlayActivity.kt', 'AssistantTools.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt', 'AllFiles.kt']) {
     assert.equal(await fs.readFile(path.join(root, 'app/src/main/java/com/forgeai/app', name), 'utf8'), await fs.readFile(path.join(repoRoot, 'apps/desktop/src-tauri/android-device', name), 'utf8'));
   }
   assert.match(rust, /register_android_plugin\("com\.forgeai\.app", "DeviceToolsPlugin"\)/);

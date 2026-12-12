@@ -155,7 +155,7 @@ await fs.copyFile(fileURLToPath(new URL('../apps/desktop/src-tauri/android-secur
 for (const name of ['SafPolicy.kt', 'SafVersionCache.kt', 'SafEditPolicy.kt', 'SafWorkspacePlugin.kt']) {
   await fs.copyFile(fileURLToPath(new URL(`../apps/desktop/src-tauri/android-workspace/${name}`, import.meta.url)), path.join(kotlin, name));
 }
-for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'AssistantService.kt', 'AssistantTile.kt', 'OverlayActivity.kt', 'AssistantTools.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt']) {
+for (const name of ['DevicePolicy.kt', 'DeviceToolsPlugin.kt', 'VoicePolicy.kt', 'ForegroundVoice.kt', 'AssistantService.kt', 'AssistantTile.kt', 'OverlayActivity.kt', 'AssistantTools.kt', 'TermuxPolicy.kt', 'OrganizerPolicy.kt', 'SafOrganizer.kt', 'AllFiles.kt']) {
   await fs.copyFile(fileURLToPath(new URL(`../apps/desktop/src-tauri/android-device/${name}`, import.meta.url)), path.join(kotlin, name));
 }
 for (const [folder, filename, content] of [
