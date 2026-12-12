@@ -85,11 +85,12 @@ internal class AllFiles(private val host: Activity) {
         while (queue.isNotEmpty() && !truncated) {
             val (dir, prefix, depth) = queue.removeFirst()
             organizerCheck(allowed(), "deviceUnavailable")
+            val realDir = dir.canonicalFile
             for (item in dir.listFiles() ?: continue) {
                 if (++scanned > 20000 || found.length() >= 50) { truncated = true; break }
                 val path = if (prefix.isEmpty()) item.name else prefix + "/" + item.name
                 if (OrganizerPolicy.nameKey(item.name).contains(needle)) found.put(JSONObject().put("path", path).put("folder", item.isDirectory))
-                if (item.isDirectory && depth < 10 && !java.nio.file.Files.isSymbolicLink(item.toPath())) queue.add(Triple(item, path, depth + 1))
+                if (item.isDirectory && depth < 10 && File(realDir, item.name).let { it.canonicalPath == it.path }) queue.add(Triple(item, path, depth + 1))
             }
         }
         return JSObject().apply { put("items", found); put("truncated", truncated || queue.isNotEmpty()) }
