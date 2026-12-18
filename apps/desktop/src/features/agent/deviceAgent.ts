@@ -222,7 +222,7 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
       return { local: `${t('agentCompleted')} ${safDisplay(action.destination)}`, model: 'Exported.' };
     } else if (action.tool === 'make_video') {
       try {
-        const video = await makeVideo(action.name, action.spec, signal); check();
+        const video = await makeVideo(action.name, action.spec, signal); signal.throwIfAborted();
         return { local: `${t('agentCompleted')} ${safDisplay(action.name)}\n[[video:${video.id}]]`, model: `Video created (${video.seconds}s) and shown to the user.` };
       } catch (error) {
         if (signal.aborted) throw error;

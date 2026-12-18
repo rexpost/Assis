@@ -50,7 +50,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
 }
 
 export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
-  const w = Math.round(num(spec.w, 720, 160, 1920)), h = Math.round(num(spec.h, 1280, 160, 1920)), fps = Math.round(num(spec.fps, 30, 5, 60));
+  const w = Math.round(num(spec.w, 1280, 160, 1920)), h = Math.round(num(spec.h, 720, 160, 1920)), fps = Math.round(num(spec.fps, 30, 5, 60));
   const scenes = (Array.isArray(spec.scenes) ? spec.scenes : []).slice(0, 100) as Spec[];
   if (!scenes.length) throw new Error('"scenes" is empty');
   const timeline: { start: number; end: number; scene: Spec }[] = []; let total = 0;
@@ -73,18 +73,66 @@ export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
     });
     ctx.restore();
   };
+  const rand = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const unit = Math.min(w, h);
   const draw = (t: number) => {
     const slot = timeline.find(item => t < item.end) ?? timeline.at(-1)!;
-    ctx.fillStyle = color(slot.scene.bg, baseBg); ctx.fillRect(0, 0, w, h);
-    const local = t - slot.start;
-    for (const item of ((Array.isArray(slot.scene.texts) ? slot.scene.texts : []).slice(0, 50) as Spec[])) {
-      const anim = str(item.anim, 'fade'); const p = anim === 'none' ? 1 : Math.min(1, local / 0.6);
-      const e = 1 - Math.pow(1 - p, 3);
-      const size = num(item.size, 56, 8, 400); const align = (['left', 'center', 'right'].includes(str(item.align)) ? str(item.align) : 'center') as CanvasTextAlign;
-      drawText(str(item.t), num(item.x, 0.5, 0, 1) * w, num(item.y, 0.5, 0, 1) * h + (anim === 'slide' ? (1 - e) * size : 0), size, color(item.color, '#ffffff'), align, item.bold, num(item.w, 0.9, 0.1, 1) * w, undefined, anim === 'fade' || anim === 'slide' || anim === 'zoom' ? e : 1, anim === 'zoom' ? 0.7 + 0.3 * e : 1);
+    const local = t - slot.start; const sceneBg = color(slot.scene.bg, baseBg);
+    ctx.fillStyle = sceneBg; ctx.fillRect(0, 0, w, h);
+    // Per-element timing: "at" delays the start, "to" hides it (both in scene seconds).
+    const timing = (item: Spec, dur = 0.6) => {
+      const at = num(item.at, 0, 0, 1e4), to = item.to === undefined ? Infinity : num(item.to, Infinity, 0, 1e4);
+      if (local < at || local >= to) return null;
+      const p = str(item.anim, 'fade') === 'none' ? 1 : Math.min(1, (local - at) / dur);
+      return { p, e: 1 - Math.pow(1 - p, 3), alpha: Math.min(1, (to - local) / 0.3), age: local - at };
+    };
+    for (const item of ((Array.isArray(slot.scene.shapes) ? slot.scene.shapes : []).slice(0, 300) as Spec[])) {
+      const m = timing(item); if (!m) continue;
+      const anim = str(item.anim, 'fade'); const fill = color(item.color, '#22d3ee');
+      const x = num(item.x, 0.5, -1, 2) * w, y = num(item.y, 0.5, -1, 2) * h;
+      ctx.save(); ctx.globalAlpha = (anim === 'none' ? 1 : anim === 'grow' || anim === 'growup' ? 1 : m.e) * m.alpha;
+      ctx.fillStyle = fill; ctx.strokeStyle = fill; ctx.lineWidth = num(item.lw, 3, 0.5, 40);
+      if (item.glow) { ctx.shadowColor = fill; ctx.shadowBlur = num(item.glow, 20, 0, 80); }
+      const kind = str(item.k, 'rect');
+      if (kind === 'rect') {
+        const rw = num(item.w, 0.2, 0, 3) * w, rh = num(item.h, 0.1, 0, 3) * h;
+        const dw = anim === 'grow' ? rw * m.e : rw, dh = anim === 'growup' ? rh * m.e : rh;
+        const left = anim === 'grow' ? x - rw / 2 : x - rw / 2, top = anim === 'growup' ? y + rh / 2 - dh : y - rh / 2;
+        const r = num(item.radius, 0, 0, 200);
+        ctx.beginPath(); ctx.roundRect(left, top, dw, dh, r); if (item.fill === false) ctx.stroke(); else ctx.fill();
+      } else if (kind === 'circle') {
+        const r = num(item.r, 0.1, 0, 3) * unit * (anim === 'zoom' || anim === 'grow' ? m.e : 1);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); if (item.fill === false) ctx.stroke(); else ctx.fill();
+      } else if (kind === 'line') {
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (num(item.x2, 0.5, -1, 2) * w - x) * (anim === 'grow' ? m.e : 1), y + (num(item.y2, 0.5, -1, 2) * h - y) * (anim === 'grow' ? m.e : 1)); ctx.stroke();
+      } else if (kind === 'nodes') {
+        // Glowing network of dots inside a circle; deterministic so frames stay stable.
+        const rnd = rand(num(item.seed, 7, 1, 1e6)); const radius = num(item.r, 0.3, 0.02, 3) * unit; const n = Math.round(num(item.n, 80, 2, 400));
+        const pts = Array.from({ length: n }, () => { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * radius; return [x + Math.cos(a) * d, y + Math.sin(a) * d, rnd() * 6.28] as const; });
+        ctx.lineWidth = 1; ctx.globalAlpha *= 0.35;
+        pts.forEach((pt, i) => { for (let j = i + 1; j < Math.min(n, i + 5); j++) { const q = pts[j]!; if (Math.hypot(pt[0] - q[0], pt[1] - q[1]) < radius * 0.35) { ctx.beginPath(); ctx.moveTo(pt[0], pt[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); } } });
+        ctx.globalAlpha = (m.e) * m.alpha; ctx.shadowColor = fill; ctx.shadowBlur = 12;
+        pts.forEach(pt => { ctx.globalAlpha = m.e * m.alpha * (0.55 + 0.45 * Math.sin(local * 3 + pt[2])); ctx.beginPath(); ctx.arc(pt[0], pt[1], Math.max(2, unit / 200), 0, Math.PI * 2); ctx.fill(); });
+      }
+      ctx.restore();
+    }
+    for (const item of ((Array.isArray(slot.scene.texts) ? slot.scene.texts : []).slice(0, 80) as Spec[])) {
+      const m = timing(item); if (!m) continue;
+      const anim = str(item.anim, 'fade'); const size = num(item.size, 56, 8, 400);
+      const align = (['left', 'center', 'right'].includes(str(item.align)) ? str(item.align) : 'center') as CanvasTextAlign;
+      let text = str(item.t);
+      if (Array.isArray(item.count)) { // Climbing counter; "{n}" in the text marks where the number goes.
+        const from = num(item.count[0], 0, -1e15, 1e15), to = num(item.count[1], 0, -1e15, 1e15);
+        const q = Math.min(1, m.age / num(item.countDur, 3, 0.2, 120)); const value = Math.round(from + (to - from) * (1 - Math.pow(1 - q, 3)));
+        text = text.includes('{n}') ? text.replace('{n}', value.toLocaleString('en-US')) : value.toLocaleString('en-US') + text;
+      }
+      drawText(text, num(item.x, 0.5, 0, 1) * w, num(item.y, 0.5, 0, 1) * h + (anim === 'slide' ? (1 - m.e) * size : 0), size, color(item.color, '#ffffff'), align, item.bold, num(item.w, 0.9, 0.1, 1) * w, undefined, (anim === 'fade' || anim === 'slide' || anim === 'zoom' ? m.e : 1) * m.alpha, anim === 'zoom' ? 0.7 + 0.3 * m.e : 1);
+    }
+    if (local < 0.4 && slot !== timeline[0]) { // Dip-to-color transition between scenes.
+      ctx.save(); ctx.globalAlpha = 1 - local / 0.4; ctx.fillStyle = color(timeline[timeline.indexOf(slot) - 1]!.scene.bg, baseBg); ctx.fillRect(0, 0, w, h); ctx.restore();
     }
     for (const sub of subs) {
-      if (t >= num(sub.from, 0, 0, 1e4) && t < num(sub.to, 0, 0, 1e4)) drawText(str(sub.t), w / 2, h * num(spec.subY, 0.85, 0.05, 0.98), num(spec.subSize, Math.round(w / 20), 8, 200), color(spec.subColor, '#ffffff'), 'center', true, w * 0.88, color(spec.subBg, 'rgba(0,0,0,0.6)'));
+      if (t >= num(sub.from, 0, 0, 1e4) && t < num(sub.to, 0, 0, 1e4)) drawText(str(sub.t), w / 2, h * num(spec.subY, 0.88, 0.05, 0.98), num(spec.subSize, Math.round(w / 32), 8, 200), color(spec.subColor, '#ffffff'), 'center', true, w * 0.88, color(spec.subBg, 'rgba(0,0,0,0.6)'));
     }
   };
   const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type));
@@ -94,6 +142,8 @@ export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
   const chunks: Blob[] = [];
   recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
   const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });
+  let wake: { release: () => Promise<void> } | null = null;
+  try { wake = await (navigator as unknown as { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { /* Optional. */ }
   recorder.start(500);
   const started = performance.now();
   try {
@@ -107,7 +157,7 @@ export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
       };
       tick();
     });
-  } finally { if (recorder.state !== 'inactive') recorder.stop(); }
+  } finally { if (recorder.state !== 'inactive') recorder.stop(); void wake?.release().catch(() => undefined); }
   await stopped;
   const extension = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
   const base = name.replace(/\.[^.]+$/, '') || 'video';
