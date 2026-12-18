@@ -670,5 +670,5 @@
   "videoFonts": "Fontes de vídeo",
   "videoFontsHint": "Envie um arquivo de fonte (ttf, otf, woff). A ferramenta de vídeo o usa em textos e legendas.",
   "videoFontAdd": "Adicionar fonte",
-  "videoFontFailed": "Não foi possível adicionar esta fonte (máx. 4 MB)."
+  "videoFontFailed": "Não foi possível adicionar esta fonte."
 }

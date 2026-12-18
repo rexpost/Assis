@@ -670,5 +670,5 @@
   "videoFonts": "خطوط الفيديو",
   "videoFontsHint": "ارفع ملف خط (ttf، otf، woff). تستخدمه أداة الفيديو للنصوص والترجمة.",
   "videoFontAdd": "إضافة خط",
-  "videoFontFailed": "تعذرت إضافة هذا الخط (الحد الأقصى 4 ميغابايت)."
+  "videoFontFailed": "تعذرت إضافة هذا الخط."
 }

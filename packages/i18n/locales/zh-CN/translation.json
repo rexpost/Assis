@@ -670,5 +670,5 @@
   "videoFonts": "视频字体",
   "videoFontsHint": "上传字体文件（ttf、otf、woff）。视频工具会用它显示文字和字幕。",
   "videoFontAdd": "添加字体",
-  "videoFontFailed": "无法添加此字体（最大 4 MB）。"
+  "videoFontFailed": "无法添加此字体。"
 }

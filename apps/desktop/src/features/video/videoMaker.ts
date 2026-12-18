@@ -9,7 +9,6 @@ const readFonts = (): Record<string, string> => { try { return JSON.parse(localS
 export const videoFonts = {
   list: () => Object.keys(readFonts()),
   async add(file: File) {
-    if (file.size > 4 * 1024 * 1024) throw new Error('fontTooLarge');
     const bytes = new Uint8Array(await file.arrayBuffer());
     let binary = ''; for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'font';
@@ -50,14 +49,13 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
 }
 
 export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
-  const w = Math.round(num(spec.w, 1280, 160, 1920)), h = Math.round(num(spec.h, 720, 160, 1920)), fps = Math.round(num(spec.fps, 30, 5, 60));
-  const scenes = (Array.isArray(spec.scenes) ? spec.scenes : []).slice(0, 100) as Spec[];
+  const w = Math.round(num(spec.w, 1280, 16, 16384)), h = Math.round(num(spec.h, 720, 16, 16384)), fps = Math.round(num(spec.fps, 30, 1, 240));
+  const scenes = (Array.isArray(spec.scenes) ? spec.scenes : []).slice() as Spec[];
   if (!scenes.length) throw new Error('"scenes" is empty');
   const timeline: { start: number; end: number; scene: Spec }[] = []; let total = 0;
-  for (const scene of scenes) { const dur = num(scene.dur, 3, 0.5, 120); timeline.push({ start: total, end: total + dur, scene }); total += dur; }
-  if (total > 300) throw new Error('Video longer than 300 seconds');
+  for (const scene of scenes) { const dur = num(scene.dur, 3, 0.1, 1e6); timeline.push({ start: total, end: total + dur, scene }); total += dur; }
   const family = await useFont(str(spec.font));
-  const subs = (Array.isArray(spec.subs) ? spec.subs : []).slice(0, 2000) as Spec[];
+  const subs = (Array.isArray(spec.subs) ? spec.subs : []).slice() as Spec[];
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Canvas unavailable');
   const baseBg = color(spec.bg, '#000000');
@@ -86,7 +84,7 @@ export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
       const p = str(item.anim, 'fade') === 'none' ? 1 : Math.min(1, (local - at) / dur);
       return { p, e: 1 - Math.pow(1 - p, 3), alpha: Math.min(1, (to - local) / 0.3), age: local - at };
     };
-    for (const item of ((Array.isArray(slot.scene.shapes) ? slot.scene.shapes : []).slice(0, 300) as Spec[])) {
+    for (const item of ((Array.isArray(slot.scene.shapes) ? slot.scene.shapes : []).slice() as Spec[])) {
       const m = timing(item); if (!m) continue;
       const anim = str(item.anim, 'fade'); const fill = color(item.color, '#22d3ee');
       const x = num(item.x, 0.5, -1, 2) * w, y = num(item.y, 0.5, -1, 2) * h;
@@ -107,7 +105,7 @@ export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (num(item.x2, 0.5, -1, 2) * w - x) * (anim === 'grow' ? m.e : 1), y + (num(item.y2, 0.5, -1, 2) * h - y) * (anim === 'grow' ? m.e : 1)); ctx.stroke();
       } else if (kind === 'nodes') {
         // Glowing network of dots inside a circle; deterministic so frames stay stable.
-        const rnd = rand(num(item.seed, 7, 1, 1e6)); const radius = num(item.r, 0.3, 0.02, 3) * unit; const n = Math.round(num(item.n, 80, 2, 400));
+        const rnd = rand(num(item.seed, 7, 1, 1e6)); const radius = num(item.r, 0.3, 0.02, 3) * unit; const n = Math.round(num(item.n, 80, 2, 1e5));
         const pts = Array.from({ length: n }, () => { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * radius; return [x + Math.cos(a) * d, y + Math.sin(a) * d, rnd() * 6.28] as const; });
         ctx.lineWidth = 1; ctx.globalAlpha *= 0.35;
         pts.forEach((pt, i) => { for (let j = i + 1; j < Math.min(n, i + 5); j++) { const q = pts[j]!; if (Math.hypot(pt[0] - q[0], pt[1] - q[1]) < radius * 0.35) { ctx.beginPath(); ctx.moveTo(pt[0], pt[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); } } });
@@ -116,7 +114,7 @@ export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
       }
       ctx.restore();
     }
-    for (const item of ((Array.isArray(slot.scene.texts) ? slot.scene.texts : []).slice(0, 80) as Spec[])) {
+    for (const item of ((Array.isArray(slot.scene.texts) ? slot.scene.texts : []).slice() as Spec[])) {
       const m = timing(item); if (!m) continue;
       const anim = str(item.anim, 'fade'); const size = num(item.size, 56, 8, 400);
       const align = (['left', 'center', 'right'].includes(str(item.align)) ? str(item.align) : 'center') as CanvasTextAlign;
@@ -138,7 +136,7 @@ export async function makeVideo(name: string, spec: Spec, signal: AbortSignal) {
   const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type));
   if (!mime) throw new Error('Video recording is not supported on this device');
   draw(0);
-  const recorder = new MediaRecorder(canvas.captureStream(fps), { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+  const recorder = new MediaRecorder(canvas.captureStream(fps), { mimeType: mime, videoBitsPerSecond: Math.round(num(spec.bitrate, 4_000_000, 1e5, 1e9)) });
   const chunks: Blob[] = [];
   recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
   const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });

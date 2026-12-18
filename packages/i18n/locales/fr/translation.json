@@ -670,5 +670,5 @@
   "videoFonts": "Polices vidéo",
   "videoFontsHint": "Importez un fichier de police (ttf, otf, woff). L'outil vidéo l'utilise pour les textes et sous-titres.",
   "videoFontAdd": "Ajouter une police",
-  "videoFontFailed": "Impossible d'ajouter cette police (4 Mo max)."
+  "videoFontFailed": "Impossible d'ajouter cette police."
 }

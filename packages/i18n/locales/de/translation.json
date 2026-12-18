@@ -670,5 +670,5 @@
   "videoFonts": "Video-Schriftarten",
   "videoFontsHint": "Schriftdatei hochladen (ttf, otf, woff). Das Video-Tool nutzt sie für Texte und Untertitel.",
   "videoFontAdd": "Schriftart hinzufügen",
-  "videoFontFailed": "Diese Schriftart konnte nicht hinzugefügt werden (max. 4 MB)."
+  "videoFontFailed": "Diese Schriftart konnte nicht hinzugefügt werden."
 }

@@ -670,5 +670,5 @@
   "videoFonts": "Fuentes de vídeo",
   "videoFontsHint": "Sube un archivo de fuente (ttf, otf, woff). La herramienta de vídeo lo usa para textos y subtítulos.",
   "videoFontAdd": "Añadir fuente",
-  "videoFontFailed": "No se pudo añadir esta fuente (máx. 4 MB)."
+  "videoFontFailed": "No se pudo añadir esta fuente."
 }

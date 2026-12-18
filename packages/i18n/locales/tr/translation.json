@@ -670,5 +670,5 @@
   "videoFonts": "Video yazı tipleri",
   "videoFontsHint": "Bir yazı tipi dosyası yükleyin (ttf, otf, woff). Video aracı metin ve altyazılar için kullanır.",
   "videoFontAdd": "Yazı tipi ekle",
-  "videoFontFailed": "Bu yazı tipi eklenemedi (en fazla 4 MB)."
+  "videoFontFailed": "Bu yazı tipi eklenemedi."
 }

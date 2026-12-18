@@ -670,5 +670,5 @@
   "videoFonts": "Video fonts",
   "videoFontsHint": "Upload a font file (ttf, otf, woff). The video tool uses it for texts and subtitles.",
   "videoFontAdd": "Add font",
-  "videoFontFailed": "Could not add this font (max 4 MB)."
+  "videoFontFailed": "Could not add this font."
 }
