@@ -5,6 +5,7 @@ import { safDisplay, safWorkspace, type FolderState } from '../workspace/safWork
 import { capabilities } from '../../capabilities';
 import { codeWorkspace } from '../workspace/codeWorkspace';
 import { github } from '../github/githubClient';
+import { makeVideo, videoFonts } from '../video/videoMaker';
 import type { ForegroundAction, ForegroundResult } from '../../../../../packages/permissions/src/foreground-agent.mjs';
 
 type Contact = { name: string; number: string };
@@ -123,6 +124,7 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
     check();
     if (['contacts', 'call', 'sms', 'end_call'].includes(action.tool)) return true; // The user's own request is the approval.
     if (action.tool.startsWith('ws_') && !fileTool(action)) return true; // Private virtual workspace, no device effect.
+    if (action.tool === 'make_video') return true; // Renders locally into the chat, no device or network effect.
     if (isGithub(action.tool)) {
       const { repo } = action as { repo: string };
       if (!github.allowed(repo)) { window.alert(`${t('githubRepoNotAllowed')} ${safDisplay(repo)}`); return false; }
@@ -218,6 +220,14 @@ export function createDeviceAgent(signal: AbortSignal, active: () => boolean, en
       if (text === undefined) return { local: '', model: 'Not found.' };
       await call('fileCreate', { name: action.destination, text }); check();
       return { local: `${t('agentCompleted')} ${safDisplay(action.destination)}`, model: 'Exported.' };
+    } else if (action.tool === 'make_video') {
+      try {
+        const video = await makeVideo(action.name, action.spec, signal); check();
+        return { local: `${t('agentCompleted')} ${safDisplay(action.name)}\n[[video:${video.id}]]`, model: `Video created (${video.seconds}s) and shown to the user.` };
+      } catch (error) {
+        if (signal.aborted) throw error;
+        return { local: '', model: 'Video failed: ' + (error instanceof Error ? error.message : 'error') + ' Available fonts: ' + (videoFonts.list().join(', ') || 'none') };
+      }
     } else if (action.tool === 'gh_list') {
       const result = await github.list(action.repo, action.path ?? '.', action.ref, signal); check();
       const items = result.items.slice(0, 1500);

@@ -754,3 +754,13 @@ button { transition: background-color .15s, border-color .15s, color .15s; }
 .project-modal label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 .project-modal textarea { padding: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px; }
 @media (max-width: 760px) { .sidebar:not(.mobile-open) .project-bar { display: none; } }
+.message-actions { display: flex; gap: 6px; margin-top: 6px; opacity: .65; }
+.message-actions:hover,.message-actions:focus-within { opacity: 1; }
+.message-actions button { display: flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--muted); font-size: 10px; padding: 4px 6px; border-radius: 6px; }
+.message-actions button:hover { background: var(--panel-3); color: var(--text); }
+.message-edit textarea { width: 100%; min-height: 80px; resize: vertical; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; }
+.video-result { margin-top: 10px; display: grid; gap: 6px; justify-items: start; }
+.video-result video { max-width: 100%; max-height: 420px; border-radius: 12px; background: #000; }
+.video-download { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--accent); }
+.video-fonts { margin-top: 14px; display: grid; gap: 8px; }
+.video-font-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; }

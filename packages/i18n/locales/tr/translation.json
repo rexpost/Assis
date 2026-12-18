@@ -664,5 +664,11 @@
   "descAdvanced": "Clear cached data.",
   "styleLearning": "Learn my style (message length, tone, language) and adapt replies. Stays on this device.",
   "styleReset": "Reset learned style",
-  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat."
+  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat.",
+  "edit": "Düzenle",
+  "videoUnavailable": "Video artık kullanılamıyor (oluşturulan videolar uygulama yeniden başlayana kadar saklanır).",
+  "videoFonts": "Video yazı tipleri",
+  "videoFontsHint": "Bir yazı tipi dosyası yükleyin (ttf, otf, woff). Video aracı metin ve altyazılar için kullanır.",
+  "videoFontAdd": "Yazı tipi ekle",
+  "videoFontFailed": "Bu yazı tipi eklenemedi (en fazla 4 MB)."
 }

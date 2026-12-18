@@ -40,6 +40,20 @@ function ChatViewBody() {
   const settingsOpen = useAppStore(state => state.settingsOpen);
   const isGenerating = Boolean(session?.messages.some((message) => message.role === 'assistant' && message.status === 'streaming'));
   const hasMessages = Boolean(session?.messages.length);
+  const updateSession = useAppStore(state => state.updateSession);
+  // Editing a message drops it and everything after it, then resends the new text.
+  const editMessage = (messageId: string, text: string) => {
+    if (!session || isGenerating || budgetHardStop) return;
+    const index = session.messages.findIndex(item => item.id === messageId);
+    if (index < 0) return;
+    const refs = session.messages[index]!.attachments ?? [];
+    updateSession(session.id, current => ({ ...current, messages: current.messages.slice(0, index) }));
+    void send(text, false, refs, session.id, agentMode && agentSupported && !refs.length);
+  };
+  const deleteMessage = (messageId: string) => {
+    if (!session || isGenerating) return;
+    updateSession(session.id, current => ({ ...current, messages: current.messages.filter(item => item.id !== messageId) }));
+  };
   const conversation = settings.conversation ?? DEFAULT_CONVERSATION_SETTINGS;
   const usage = session ? session.messages.reduce((total, message) => ({
     tokens: total.tokens + (message.usage?.totalTokens ?? ((message.usage?.inputTokens ?? 0) + (message.usage?.outputTokens ?? 0))),
@@ -111,7 +125,7 @@ function ChatViewBody() {
         </div>
       </header>
       <div className="chat-scroll-area">
-        {hasMessages && !demoActive && session ? <ChatTimeline key={session.id} messages={session.messages} retry={retry} /> : <div className="chat-content">
+        {hasMessages && !demoActive && session ? <ChatTimeline key={session.id} messages={session.messages} retry={retry} onEdit={isGenerating ? undefined : editMessage} onDelete={isGenerating ? undefined : deleteMessage} /> : <div className="chat-content">
           {!hasMessages && !demoActive && (
             <div className="welcome-state">
               <div className="welcome-icon"><LogoA size={25} /></div>

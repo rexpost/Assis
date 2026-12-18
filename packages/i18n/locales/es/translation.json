@@ -664,5 +664,11 @@
   "descAdvanced": "Clear cached data.",
   "styleLearning": "Learn my style (message length, tone, language) and adapt replies. Stays on this device.",
   "styleReset": "Reset learned style",
-  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat."
+  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat.",
+  "edit": "Editar",
+  "videoUnavailable": "El vídeo ya no está disponible (los vídeos creados se conservan hasta reiniciar la app).",
+  "videoFonts": "Fuentes de vídeo",
+  "videoFontsHint": "Sube un archivo de fuente (ttf, otf, woff). La herramienta de vídeo lo usa para textos y subtítulos.",
+  "videoFontAdd": "Añadir fuente",
+  "videoFontFailed": "No se pudo añadir esta fuente (máx. 4 MB)."
 }

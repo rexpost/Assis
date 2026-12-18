@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store';
 import { capabilities } from '../../capabilities';
 import { addQuickTile } from '../device/useOverlayBridge';
+import { VideoFonts } from '../video/VideoFonts';
 import { GithubSettings } from '../github/GithubSettings';
 import { agentSupported, chooseAgentFolder, clearDesktopAgentSelection, enableDevice, setAgentMode, useAgentMode } from './deviceAgent';
 
@@ -51,6 +52,7 @@ export function AgentSettingsPanel() {
       <p className="muted">{t('agentChatNote')}</p>
       {capabilities.isAndroid && <div className="saf-actions"><button type="button" className="secondary-button" disabled={disabled} onClick={() => void addQuickTile().catch(() => setStatus('agentFailed'))}>{t('quickTileAdd')}</button></div>}
       {capabilities.isAndroid && <p className="muted">{t('quickTileHint')}</p>}
+      {capabilities.isAndroid && <VideoFonts />}
       {capabilities.isAndroid && <GithubSettings />}
     </>}
   </section>;

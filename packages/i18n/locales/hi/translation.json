@@ -664,5 +664,11 @@
   "descAdvanced": "Clear cached data.",
   "styleLearning": "Learn my style (message length, tone, language) and adapt replies. Stays on this device.",
   "styleReset": "Reset learned style",
-  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat."
+  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat.",
+  "edit": "संपादित करें",
+  "videoUnavailable": "वीडियो अब उपलब्ध नहीं है (बनाए गए वीडियो ऐप रीस्टार्ट होने तक रखे जाते हैं)।",
+  "videoFonts": "वीडियो फ़ॉन्ट",
+  "videoFontsHint": "फ़ॉन्ट फ़ाइल अपलोड करें (ttf, otf, woff)। वीडियो टूल इसे टेक्स्ट और सबटाइटल के लिए उपयोग करता है।",
+  "videoFontAdd": "फ़ॉन्ट जोड़ें",
+  "videoFontFailed": "यह फ़ॉन्ट नहीं जोड़ा जा सका (अधिकतम 4 MB)।"
 }

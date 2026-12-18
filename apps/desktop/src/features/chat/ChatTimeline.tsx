@@ -5,14 +5,14 @@ import { ChatMessageItem } from './ChatMessageItem';
 
 const nearBottom = (element: HTMLElement) => element.scrollHeight - element.clientHeight - element.scrollTop <= 72;
 
-export const ChatTimeline = memo(function ChatTimeline({ messages, retry }: { messages: ChatMessage[]; retry: () => void }) {
+export const ChatTimeline = memo(function ChatTimeline({ messages, retry, onEdit, onDelete }: { messages: ChatMessage[]; retry: () => void; onEdit?: (id: string, text: string) => void; onDelete?: (id: string) => void }) {
   const list = useRef<VirtuosoHandle>(null);
   const scroller = useRef<HTMLElement | null>(null);
   const following = useRef(true);
   const resumeIntent = useRef(false);
   const lastTop = useRef(0);
   const frame = useRef<number | null>(null);
-  const content = useCallback((index: number, message: ChatMessage) => <div className="virtual-message"><ChatMessageItem message={message} onRetry={message.status === 'error' && index === messages.length - 1 ? retry : undefined} /></div>, [retry, messages.length]);
+  const content = useCallback((index: number, message: ChatMessage) => <div className="virtual-message"><ChatMessageItem message={message} onRetry={message.status === 'error' && index === messages.length - 1 ? retry : undefined} onEdit={onEdit && (text => onEdit(message.id, text))} onDelete={onDelete && (() => onDelete(message.id))} /></div>, [retry, messages.length, onEdit, onDelete]);
 
   const pause = useCallback(() => {
     following.current = false;

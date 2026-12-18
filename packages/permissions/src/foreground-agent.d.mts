@@ -16,6 +16,7 @@ export type ForegroundAction =
   | { tool: 'gh_read'; repo: string; path: string; ref?: string }
   | { tool: 'gh_commit'; repo: string; branch: string; message: string; paths?: string[]; delete?: string[] }
   | { tool: 'gh_pr'; repo: string; head: string; title: string; base?: string; body?: string }
+  | { tool: 'make_video'; name: string; spec: Record<string, unknown> }
   | { tool: 'delegate'; model: string; task: string };
 export type ForegroundResult = { local: string; model: string; terminal?: boolean };
 export const FOREGROUND_AGENT_SYSTEM: string;

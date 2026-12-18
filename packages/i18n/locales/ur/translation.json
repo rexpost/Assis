@@ -664,5 +664,11 @@
   "descAdvanced": "Clear cached data.",
   "styleLearning": "Learn my style (message length, tone, language) and adapt replies. Stays on this device.",
   "styleReset": "Reset learned style",
-  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat."
+  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat.",
+  "edit": "ترمیم",
+  "videoUnavailable": "ویڈیو اب دستیاب نہیں (بنائی گئی ویڈیوز ایپ ری اسٹارٹ تک محفوظ رہتی ہیں)۔",
+  "videoFonts": "ویڈیو فونٹس",
+  "videoFontsHint": "فونٹ فائل اپ لوڈ کریں (ttf، otf، woff)۔ ویڈیو ٹول اسے متن اور سب ٹائٹل کے لیے استعمال کرتا ہے۔",
+  "videoFontAdd": "فونٹ شامل کریں",
+  "videoFontFailed": "یہ فونٹ شامل نہیں ہو سکا (زیادہ سے زیادہ 4 MB)۔"
 }

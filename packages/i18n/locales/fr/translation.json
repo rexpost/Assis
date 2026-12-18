@@ -664,5 +664,11 @@
   "descAdvanced": "Clear cached data.",
   "styleLearning": "Learn my style (message length, tone, language) and adapt replies. Stays on this device.",
   "styleReset": "Reset learned style",
-  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat."
+  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat.",
+  "edit": "Modifier",
+  "videoUnavailable": "La vidéo n'est plus disponible (les vidéos créées sont conservées jusqu'au redémarrage de l'app).",
+  "videoFonts": "Polices vidéo",
+  "videoFontsHint": "Importez un fichier de police (ttf, otf, woff). L'outil vidéo l'utilise pour les textes et sous-titres.",
+  "videoFontAdd": "Ajouter une police",
+  "videoFontFailed": "Impossible d'ajouter cette police (4 Mo max)."
 }

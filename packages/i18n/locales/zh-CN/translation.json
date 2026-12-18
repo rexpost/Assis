@@ -664,5 +664,11 @@
   "descAdvanced": "Clear cached data.",
   "styleLearning": "Learn my style (message length, tone, language) and adapt replies. Stays on this device.",
   "styleReset": "Reset learned style",
-  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat."
+  "voiceFallbackNote": "The answer has code or lists that cannot be read aloud. It is in the chat.",
+  "edit": "编辑",
+  "videoUnavailable": "视频已不可用（生成的视频保留到应用重启为止）。",
+  "videoFonts": "视频字体",
+  "videoFontsHint": "上传字体文件（ttf、otf、woff）。视频工具会用它显示文字和字幕。",
+  "videoFontAdd": "添加字体",
+  "videoFontFailed": "无法添加此字体（最大 4 MB）。"
 }
