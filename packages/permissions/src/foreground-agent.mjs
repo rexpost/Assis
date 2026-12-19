@@ -38,9 +38,9 @@ export function parseForegroundAction(raw) {
   if (exact('tool', 'path') && ['ws_list', 'ws_read', 'ws_delete'].includes(a.tool) && path(a.path, a.tool === 'ws_list')) return a;
   if (exact('tool', 'path', 'text') && a.tool === 'ws_write' && path(a.path) && bigText(a.text)) return a;
   if (exact('tool', 'source', 'destination') && ['ws_move', 'ws_import', 'ws_export'].includes(a.tool) && path(a.source) && path(a.destination) && (a.tool !== 'ws_move' || a.source !== a.destination)) return a;
-  if (a.tool === 'make_video' && safe(a.name, 255) && !/[\\/:]/u.test(a.name)) {
+  if (a.tool === 'make_video' && typeof a.name === 'string') {
     const spec = a.spec && typeof a.spec === 'object' && !Array.isArray(a.spec) ? a.spec : Object.fromEntries(Object.entries(a).filter(([key]) => key !== 'tool' && key !== 'name'));
-    if (Array.isArray(spec.scenes)) return { tool: 'make_video', name: a.name, spec };
+    if (Array.isArray(spec.scenes)) return { tool: 'make_video', name: a.name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\:]+/gu, '_').trim().slice(0, 255) || 'video', spec };
   }
   if (a.tool === 'gh_list' && only(a, ['tool', 'repo'], ['path', 'ref']) && repo(a.repo) && (a.path === undefined || path(a.path, true)) && (a.ref === undefined || branch(a.ref))) return a;
   if (a.tool === 'gh_read' && only(a, ['tool', 'repo', 'path'], ['ref']) && repo(a.repo) && path(a.path) && (a.ref === undefined || branch(a.ref))) return a;
@@ -62,13 +62,20 @@ export async function runForegroundAgent({ prompt, request, execute, approve, si
   }
   const seen = new Set();
   const results = [];
+  let invalid = 0;
   for (let step = 0; step < maxSteps; step++) {
     signal.throwIfAborted();
     const raw = await request(messages);
     signal.throwIfAborted();
     // A plain-text reply is an answer, not a failed task; a fenced JSON action is still an action.
     const body = typeof raw === 'string' ? raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/u, '$1') : raw;
-    const action = typeof body === 'string' && body && !/^[{[]/u.test(body) && bytes(body) <= 65536 ? { final: body } : parseForegroundAction(body);
+    let action;
+    try { action = typeof body === 'string' && body && !/^[{[]/u.test(body) && bytes(body) <= 65536 ? { final: body } : parseForegroundAction(body); } catch (error) {
+      // An unusable proposal gets two corrective retries before the run stops.
+      if (++invalid > 2) throw error;
+      messages.push({ role: 'assistant', content: typeof raw === 'string' ? raw.slice(0, 2000) : '' }, { role: 'user', content: 'HOST: that was not one valid JSON action (a make_video needs "name" and "spec" with a "scenes" array). Reply with exactly one valid JSON object.' });
+      continue;
+    }
     if ('final' in action) return { final: action.final, results, reason: 'complete' };
     const key = JSON.stringify(action);
     if (seen.has(key)) return { results, reason: 'repeated' };
